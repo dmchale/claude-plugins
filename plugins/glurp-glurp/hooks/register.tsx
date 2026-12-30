@@ -1,4 +1,4 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderElement, ThemeSetArgs } from 'claude-code'
 
 // Tested against the whole box after each edit, so a typo fixed on the way still counts.
 const PHRASES = [
@@ -10,6 +10,7 @@ const PHRASES = [
   // A word of its own, and finished: typing dcc-sprite-art or dcc.exe passes through a bare "dcc".
   /(?<![\w\\/.-])dcc(?=[\s?!,;:)"']|\.\s)/i,
 ]
+const PLUGIN = 'glurp-glurp'
 const SCENE = 'glurp'
 const W = 1600
 const H = 900
@@ -87,8 +88,10 @@ const STICKER = (() => {
 
 const pct = (t: number, total: number) => ((t / total) * 100).toFixed(3) + '%'
 
-/** One full animation, intro and outro chosen at random; returns the markup and its length in seconds. */
-function buildScene(): { svg: string; seconds: number } {
+type Scene = { style: string; sticker: string; svg: string; seconds: number }
+
+/** One full animation, intro and outro chosen at random; `sticker` is centered on 0,0. */
+function buildScene(): Scene {
   const inFx = pick(intros)()
   const outFx = pick(outros)()
   const tIn = LEAD + inFx.dur
@@ -123,35 +126,82 @@ function buildScene(): { svg: string; seconds: number } {
   const fade = fadeStops.map(([t, o]) => `${pct(t, total)}{opacity:${o}}`).join('')
 
   // Visible at rest: the app takes the animation out for reduced motion, or holds the scene still.
+  // The names are long because the sticker may share a document with another plugin's drawing.
+  const style =
+    `<style>.glurp{opacity:1;transform-origin:0 0;animation:glurp-move ${total.toFixed(3)}s linear both,glurp-fade ${total.toFixed(3)}s linear both}` +
+    `@keyframes glurp-move{${move}}@keyframes glurp-fade{${fade}}</style>`
+  const sticker = `<g class="glurp"><g transform="scale(0.9)">${STICKER}</g></g>`
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">` +
-    `<style>.s{opacity:1;transform-origin:0 0;animation:m ${total.toFixed(3)}s linear both,f ${total.toFixed(3)}s linear both}` +
-    `@keyframes m{${move}}@keyframes f{${fade}}</style>` +
-    `<g transform="translate(${W / 2} ${H / 2})"><g class="s"><g transform="scale(0.9)">${STICKER}</g></g></g></svg>`
-  return { svg, seconds: total }
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${style}` +
+    `<g transform="translate(${W / 2} ${H / 2})">${sticker}</g></svg>`
+  return { style, sticker, svg, seconds: total }
+}
+
+/** Another plugin's SVG with the sticker drawn on top, or undefined where it has no viewBox to go by. */
+function stickOnto(source: string, isPhone: boolean): string | undefined {
+  const box = /^[^>]*?<svg\b[^>]*?\sviewBox=["']([^"']+)["']/.exec(source)?.[1]
+  const [x, y, w, h] = (box ?? '').trim().split(/[\s,]+/).map(Number)
+  const end = source.lastIndexOf('</svg>')
+  if (x === undefined || y === undefined || !w || !h || end < 0) return undefined
+  // A wide scene that fills a phone shows only its middle, so the sticker is drawn smaller there.
+  const size = Math.min(w / W, h / H) * (isPhone ? 0.5 : 1)
+  const at = `translate(${x + w / 2} ${y + h / 2}) scale(${size.toFixed(4)})`
+  return `${source.slice(0, end)}${scene.style}<g transform="${at}">${scene.sticker}</g></svg>`
 }
 
 let scene = buildScene() // built ahead of time; a fresh one is prepared after each play
 let isArmed = true
 let isShowing = false
 
+// The session holds one theme, with no stack: setting ours replaces whatever stands. So we note
+// what other plugins set, to give it back.
+let standing: ThemeSetArgs | undefined
+// Another plugin's scene has been drawn by an app. Only its owner can set a scene so that it draws,
+// so we never replace one: the sticker is drawn into it.
+let isTheirSceneDrawn = false
+// Our own theme is up, and no other plugin has set or cleared one since.
+let isOursUp = false
+
+const hasScene = (theme: ThemeSetArgs | undefined) =>
+  typeof theme?.backdrop === 'object' && 'scene' in theme.backdrop
+
+async function giveBack($: EngineInterface) {
+  if (!isOursUp) return
+  isOursUp = false
+  await (standing ? $.theme.set(standing) : $.theme.clear())
+}
+
 async function play($: EngineInterface) {
   if (isShowing) return
   isShowing = true
-  // a scene behind the conversation; the sticker shows through lightly frosted panels
-  const set = await $.theme
-    .set({ backdrop: { scene: SCENE, glass: { blur: 0, opacity: 0.3 } } })
-    .catch(() => ({ isDrawn: false }) as { isDrawn: false })
-  if (!set.isDrawn) {
+
+  const isOverTheirs = isTheirSceneDrawn || hasScene(standing)
+  let isDrawn = isTheirSceneDrawn
+  if (isOverTheirs) {
+    $.ui.invalidate('ui.render')
+  } else {
+    // Lightly frosted panels, so the sticker shows through; the rest of a standing theme stays.
+    isOursUp = true
+    const set = await $.theme
+      .set({ ...standing, backdrop: { scene: SCENE, glass: { blur: 0, opacity: 0.3 } } })
+      .catch(() => ({ isDrawn: false }))
+    isDrawn = set.isDrawn
+  }
+  if (!isDrawn) {
+    // Undrawn, our theme would still stand, and show up on a phone that joins later.
+    await giveBack($).catch(() => {})
     isShowing = false
     $.ui.toast('GLURP! GLURP!')
     return
   }
   $.clock.after(Math.round((scene.seconds + LINGER) * 1000), () => {
-    void $.theme.clear().finally(() => {
-      scene = buildScene()
-      isShowing = false
-    })
+    void giveBack($)
+      .catch(() => {})
+      .finally(() => {
+        scene = buildScene()
+        isShowing = false
+        if (isOverTheirs) $.ui.invalidate('ui.render')
+      })
   })
 }
 
@@ -164,6 +214,14 @@ function watch($: EngineInterface, text: string) {
   } else if (!has) {
     isArmed = true
   }
+}
+
+/** The one Svg a scene is made of: bare, or the still picture under a Shader. */
+function svgOf(tree: RenderElement): { source: string; alt: string } | undefined {
+  if (tree.type === 'Svg') return tree.props
+  if (tree.type !== 'Shader') return undefined
+  const under = tree.children?.[0]
+  return typeof under === 'object' && under.type === 'Svg' ? under.props : undefined
 }
 
 export const register: Register = on => {
@@ -190,9 +248,39 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
-    if (e.props.plugin !== 'glurp-glurp' || (e.surface !== 'desktop' && e.surface !== 'mobile')) return next(e)
-    const { Svg } = $.ui.resolve(e) as any
-    return <Svg source={scene.svg} alt="GLURP! GLURP! sticker" isInteractive />
+  on('theme.set', async ($, e, next) => {
+    const set = await next(e)
+    if (next.origin.plugin !== PLUGIN) {
+      standing = e
+      isOursUp = false
+      isTheirSceneDrawn = false
+    }
+    return set
+  })
+
+  on('theme.clear', async ($, e, next) => {
+    const cleared = await next(e)
+    if (next.origin.plugin !== PLUGIN) {
+      standing = undefined
+      isOursUp = false
+      isTheirSceneDrawn = false
+    }
+    return cleared
+  })
+
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
+    const { Svg } = $.ui.resolve(e)
+    if (e.props.plugin === PLUGIN) {
+      return <Svg source={scene.svg} alt="GLURP! GLURP! sticker" isInteractive />
+    }
+
+    isTheirSceneDrawn = true
+    const theirs = await next(e)
+    if (!isShowing) return theirs
+    const drawing = svgOf(theirs)
+    const source = drawing && stickOnto(drawing.source, e.surface === 'mobile')
+    // A scene we can't draw into is left as it is.
+    return source ? <Svg source={source} alt={`${drawing.alt}, with a GLURP! GLURP! sticker`} isInteractive /> : theirs
   })
 }

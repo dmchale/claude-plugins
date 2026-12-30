@@ -1,5 +1,17 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { TestBody } from 'claude-code/testing'
+import type {
+  On, PromptChangeInput, PromptChangeResult, PromptEditInput, PromptEditResult, ThemeSetArgs,
+} from 'claude-code'
+
+type Engine = Parameters<TestBody>[0]
+
+// The kit raises these two events, but its types leave them off `$.prompt`.
+const promptBox = ($: Engine) =>
+  $.prompt as unknown as {
+    edit: (e: PromptEditInput) => Promise<PromptEditResult>
+    change: (e: PromptChangeInput) => Promise<PromptChangeResult>
+  }
 
 const PHRASE = 'dungeon crawler carl'
 
@@ -17,7 +29,7 @@ const backdrop = (surface: 'desktop' | 'mobile' | 'terminal', plugin = 'glurp-gl
  * drawn by a client, and a clock moves only when the test moves it.
  */
 function engine(on: On, isDrawn = true) {
-  const themes: unknown[] = []
+  const themes: ThemeSetArgs[] = []
   const toasts: string[] = []
   let clears = 0
   const clock = mock.clock(on, { now: 1_000 })
@@ -44,10 +56,10 @@ function engine(on: On, isDrawn = true) {
 }
 
 /** Types `text` into the box one character at a time, as a person does. */
-async function type($: Parameters<Parameters<typeof test>[1]>[0], from: string, text: string) {
+async function type($: Engine, from: string, text: string) {
   let box = from
   for (const ch of text) {
-    const edit = await $.prompt.edit({
+    const edit = await promptBox($).edit({
       origin: { kind: 'composer' },
       text: box,
       cursor: box.length,
@@ -123,14 +135,14 @@ for (const text of [
   test(`pasting "${text}" does not trigger it`, async ($, on) => {
     const { themes } = engine(on)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-    await $.prompt.edit({ origin: { kind: 'composer' }, text: '', cursor: 0, start: 0, end: 0, inputText: text })
+    await promptBox($).edit({ origin: { kind: 'composer' }, text: '', cursor: 0, start: 0, end: 0, inputText: text })
     expect(themes).toHaveLength(0)
   })
 }
 
 /** Presses Backspace with the caret after character `at`, the end by default. */
-async function backspace($: Parameters<Parameters<typeof test>[1]>[0], text: string, at = text.length) {
-  const edit = await $.prompt.edit({
+async function backspace($: Engine, text: string, at = text.length) {
+  const edit = await promptBox($).edit({
     origin: { kind: 'composer' }, text, cursor: at, start: at - 1, end: at, inputText: '',
   })
   return edit.text
@@ -170,7 +182,7 @@ test('it plays once while the phrase stays, and again after the phrase leaves', 
   expect(themes).toHaveLength(1)
 
   // Back to an empty box re-arms it.
-  await $.prompt.change({ text: '', cursor: 0, origin: { kind: 'clear' } })
+  await promptBox($).change({ text: '', cursor: 0, origin: { kind: 'clear' } })
   await type($, '', PHRASE)
   expect(themes).toHaveLength(2)
 })
@@ -179,7 +191,7 @@ test('a pasted or recalled phrase triggers it too', async ($, on) => {
   const { themes } = engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
-  await $.prompt.change({ text: `reading ${PHRASE.toUpperCase()} again`, cursor: 5, origin: { kind: 'history' } })
+  await promptBox($).change({ text: `reading ${PHRASE.toUpperCase()} again`, cursor: 5, origin: { kind: 'history' } })
 
   expect(themes).toHaveLength(1)
 })
@@ -205,7 +217,8 @@ test('where the app draws no theme, it shows a toast instead', async ($, on) => 
   await clock.advance(ANIMATION)
 
   expect(toasts).toEqual(['GLURP! GLURP!'])
-  expect(clears()).toBe(0)
+  // Taken back at once, or a phone joining later would show it.
+  expect(clears()).toBe(1)
 })
 
 test('/glurp plays it without typing anything', async ($, on) => {
@@ -247,7 +260,7 @@ test('with its animation taken out, the sticker still shows', async ($, on) => {
 
   const ui = await $.ui.mount(backdrop('desktop'))
   const svg = await ui.find({ type: 'Svg' })
-  expect(String((svg?.props as { source?: string } | undefined)?.source)).toContain('.s{opacity:1;')
+  expect(String((svg?.props as { source?: string } | undefined)?.source)).toContain('.glurp{opacity:1;')
   await ui.unmount()
 })
 
@@ -280,10 +293,123 @@ test('every intro and outro ends invisible, so nothing is cut off when the backd
     // The last stop of the fade, and of the animation's own end state.
     expect(source).toMatch(/100\.000%\{opacity:0\}/)
     // Waits invisible first: the animation starts at opacity 0.
-    expect(source).toMatch(/@keyframes f\{0\.000%\{opacity:0\}/)
+    expect(source).toMatch(/@keyframes glurp-fade\{0\.000%\{opacity:0\}/)
     await ui.unmount()
 
     await clock.advance(ANIMATION)
-    await $.prompt.change({ text: '', cursor: 0, origin: { kind: 'clear' } })
+    await promptBox($).change({ text: '', cursor: 0, origin: { kind: 'clear' } })
   }
+})
+
+// --- Other plugins' themes come through a play untouched.
+
+const POOL = {
+  name: 'pool',
+  register(on: On) {
+    on('session.start', async ($, e, next) => {
+      await $.theme.set({ backdrop: { scene: 'pool', glass: { blur: 14, opacity: 0.55 } } })
+      return next(e)
+    })
+    on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
+      if ((e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.plugin !== 'pool') return next(e)
+      const { Svg } = $.ui.resolve(e)
+      return (
+        <Svg
+          source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000"><path class="sand" d="M0 0H9"/></svg>'
+          alt="A pool"
+        />
+      )
+    })
+  },
+}
+
+const poolBackdrop = (surface: 'desktop' | 'mobile') =>
+  ({
+    plugin: 'glurp-glurp',
+    component: 'Backdrop',
+    requestId: 'backdrop',
+    surface,
+    props: { scene: 'pool', plugin: 'pool', glass: { blur: 14, opacity: 0.55 } },
+  }) as const
+
+test("over another plugin's scene, the sticker is drawn into it and the theme is never touched", { plugins: [POOL] }, async ($, on) => {
+  const { themes, toasts, clock, clears } = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const ui = await $.ui.mount(poolBackdrop(surface))
+    const source = async () => String((await ui.find({ type: 'Svg' }))?.props.source)
+    expect(await source()).not.toContain('GLURP!')
+
+    await type($, '', PHRASE)
+    await clock.settle()
+    expect(await source()).toContain('class="sand"')
+    expect(await source()).toContain('GLURP!')
+
+    await clock.advance(ANIMATION)
+    expect(await source()).toContain('class="sand"')
+    expect(await source()).not.toContain('GLURP!')
+    await ui.unmount()
+    await promptBox($).change({ text: '', cursor: 0, origin: { kind: 'clear' } })
+  }
+
+  expect(themes).toHaveLength(1) // The pool's own.
+  expect(clears()).toBe(0)
+  expect(toasts).toEqual([])
+})
+
+test("another plugin's scene that nothing draws stays set, and the toast shows", { plugins: [POOL] }, async ($, on) => {
+  const { themes, toasts, clears } = engine(on, false)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  await type($, '', PHRASE)
+
+  expect(toasts).toEqual(['GLURP! GLURP!'])
+  expect(themes).toHaveLength(1)
+  expect(clears()).toBe(0)
+})
+
+const DUSK = {
+  name: 'dusk',
+  register(on: On) {
+    on('session.start', async ($, e, next) => {
+      await $.command.register({ name: 'dusk', description: 'Set the dusk theme' })
+      await $.theme.set({ overrideColorScheme: 'dark', backdrop: { color: '#223344' } })
+      return next(e)
+    })
+    on('command.run', { command: 'dusk' }, async $ => {
+      await $.theme.set({ backdrop: { color: '#aa5500' } })
+      return { text: 'Dusk.' }
+    })
+  },
+}
+
+test('a theme with no scene keeps its other parts during a play, and is set back whole after', { plugins: [DUSK] }, async ($, on) => {
+  const { themes, clock, clears } = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await type($, '', PHRASE)
+  expect(themes[1]).toMatchObject({ overrideColorScheme: 'dark', backdrop: { scene: 'glurp' } })
+
+  await clock.advance(ANIMATION)
+  expect(themes).toHaveLength(3)
+  expect(themes[2]).toEqual(themes[0])
+  expect(clears()).toBe(0)
+})
+
+test('a theme set during a play is left standing', { plugins: [DUSK] }, async ($, on) => {
+  const { themes, clock, clears } = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await type($, '', PHRASE)
+  await $.command.run({
+    command: 'dusk',
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 80 },
+  })
+  await clock.advance(ANIMATION)
+
+  expect(themes.at(-1)).toEqual({ backdrop: { color: '#aa5500' } })
+  expect(clears()).toBe(0)
 })
