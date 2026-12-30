@@ -1,0 +1,7 @@
+{
+  "name": "shh",
+  "version": "0.1.0",
+  "description": "Quiets chatty code comments without touching the code",
+  "author": { "name": "dmchale" },
+  "license": "MIT"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "tide-pool",
+  "version": "0.1.0",
+  "description": "A tide pool look for the desktop and mobile apps: sea-glass colors, water that follows your pointer, and quiet surf",
+  "author": {
+    "name": "dmchale"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "dmchale",
+  "owner": { "name": "dmchale" },
+  "description": "Claude Code plugins, skills and mods by dmchale",
+  "plugins": [
+    { "name": "now-playing", "source": "./plugins/now-playing" },
+    { "name": "tide-pool", "source": "./plugins/tide-pool" },
+    { "name": "glurp-glurp", "source": "./plugins/glurp-glurp" },
+    { "name": "shh", "source": "./plugins/shh" }
+  ]
+}

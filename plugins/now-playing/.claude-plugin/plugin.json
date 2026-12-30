@@ -1,0 +1,8 @@
+{
+  "name": "now-playing",
+  "version": "0.4.3",
+  "description": "A Now Playing row above the prompt, fed by the Spotify connector",
+  "author": { "name": "dmchale" },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

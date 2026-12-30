@@ -1,0 +1,125 @@
+import { expect, test } from 'claude-code/testing'
+import type { ThemeSetArgs } from 'claude-code'
+
+// What a person typing the command at the prompt sends.
+const TYPED = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } } as const
+
+const DRAWN = { isDrawn: true, requestId: 'backdrop' } as const
+
+const BACKDROP = {
+  plugin: 'tide-pool',
+  component: 'Backdrop',
+  requestId: 'backdrop',
+  props: { scene: 'tide-pool', plugin: 'tide-pool', glass: { blur: 14, opacity: 0.55 } },
+} as const
+
+test('a session starts with the tide pool look, sound and all', async ($, on) => {
+  // Nothing sits beneath the plugin: each hook here stands for the engine.
+  const sets: ThemeSetArgs[] = []
+  on('command.register', () => ({ value: { command: 'tide-pool' } }))
+  on('theme.set', (_, e) => {
+    sets.push(e)
+
+    return { value: DRAWN }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  expect(sets.length).toBe(1)
+  const look = sets[0]
+  expect(look?.backdrop).toEqual({ scene: 'tide-pool', glass: { blur: 14, opacity: 0.55 } })
+  expect(look?.colors?.label).toBe('Tide pool')
+  expect(look?.sound?.cues?.click).toBeDefined()
+  // Leaves the person's own light or dark choice alone.
+  expect(look?.overrideColorScheme).toBeUndefined()
+})
+
+test('a build that refuses the sound still gets the look', async ($, on) => {
+  const sets: ThemeSetArgs[] = []
+  on('command.register', () => ({ value: { command: 'tide-pool' } }))
+  on('theme.set', (_, e) => {
+    sets.push(e)
+    if (e.sound !== undefined) {
+      throw new Error('sound: not taken by this build')
+    }
+
+    return { value: DRAWN }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  expect(sets.length).toBe(2)
+  expect(sets[1]?.sound).toBeUndefined()
+  expect(sets[1]?.backdrop).toEqual({ scene: 'tide-pool', glass: { blur: 14, opacity: 0.55 } })
+})
+
+test('a look that cannot be set never holds up the session', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'tide-pool' } }))
+  on('theme.set', () => {
+    throw new Error('no theme here')
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  const started = await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  expect(started.cwd).toBe('/')
+})
+
+test('the pool is drawn as water over a still picture, on desktop and phone', async $ => {
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...BACKDROP, surface })
+    const shader = await ui.find({ type: 'Shader' })
+    const svg = await ui.find({ type: 'Svg' })
+
+    // The engine hands the surface the file's path inside the mod.
+    expect(shader?.props.module).toBe('hooks/water.ts')
+    expect(String(svg?.props.source)).toContain('preserveAspectRatio="xMidYMid slice"')
+    expect(String(svg?.props.alt)).toContain('tide pool')
+    await ui.unmount()
+  }
+})
+
+test("another mod's scene is left to that mod", async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>other scene</Text>
+  })
+
+  const ui = await $.ui.mount({
+    ...BACKDROP,
+    surface: 'desktop',
+    props: { ...BACKDROP.props, scene: 'warp', plugin: 'easter-eggs' },
+  })
+
+  expect(await ui.find({ type: 'Shader' })).toBeUndefined()
+  expect((await ui.find({ type: 'Text' }))?.text).toBe('other scene')
+  await ui.unmount()
+})
+
+test('/tide-pool off clears the look, and /tide-pool brings it back', async ($, on) => {
+  let clears = 0
+  let sets = 0
+  on('theme.clear', () => {
+    clears += 1
+
+    return { value: { isDrawn: false, reason: 'cleared' } }
+  })
+  on('theme.set', () => {
+    sets += 1
+
+    return { value: DRAWN }
+  })
+
+  const off = await $.command.run({ command: 'tide-pool', args: 'off', ...TYPED })
+  expect(clears).toBe(1)
+  expect(off.text).toContain('off')
+
+  const on_ = await $.command.run({ command: 'tide-pool', args: '', ...TYPED })
+  // Cleared first, so the app gets a new backdrop, then set.
+  expect(clears).toBe(2)
+  expect(sets).toBe(1)
+  expect(on_.text).toContain('Tide pool is on')
+})
