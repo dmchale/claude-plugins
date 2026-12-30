@@ -128,7 +128,7 @@ These are mostly tech demos. Issues are welcome; I'm not taking pull requests.
 
 Mods have tests: `claude plugin test plugins/now-playing`, for example. They need Claude Code 2.1.358 or newer; 2.1.326 doesn't know theme sounds, so some of tide-pool's fail there. GitHub runs them on each push to `main`, and weekly against the latest Claude Code.
 
-`bash tools/check.sh` validates and tests everything. To have it stop a bad push to `main`, turn on the repository's hook once per clone:
+`bash tools/check.sh` validates and tests everything. The repository's hook runs it before each push to `main`, and also stops the push if a plugin changed without a higher version (changes to its `tests`, `evals` or `docs` don't need one). Turn the hook on once per clone:
 
 ```
 git config core.hooksPath .githooks
