@@ -1,2 +1,4 @@
 # Written by Claude Code when it loads a mod: its API types for the editor.
 plugins/*/.claude-plugin/types/
+# Written by `claude plugin eval`.
+plugins/*/evals/results/
