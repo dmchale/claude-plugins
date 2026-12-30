@@ -1,7 +1,7 @@
 // make-colors.js: copy this file into your mod's hooks folder, and leave it as it is.
 // Generated from the design system's theme code. Don't edit it.
-// sources-sha256: 1e1b531919bc2db75a5b7c122fb17954542f69d7019f199d1c247c30d0632d6a
-// body-sha256: 4258ff0fa3f54ea3f56a6274fe27d4b020b33b0334561d1b3f55dd216d62d40c
+// sources-sha256: 8d34468a76fb73c68017419687c83323168afa61e46261783da6d77bdd267404
+// body-sha256: bb1407e2bc669aa46afefcdbcdafc09a1d00e87ddbb8c4c39ec80b64ffe0d66f
 var THEME_GRAPH = {
   border: "alpha-2",
   "alpha-2": "@neutral-900/10",
@@ -365,8 +365,8 @@ var THEME_PAIRS = [
   ["tooltip-fg", "tooltip-bg", "AA"]
 ], THEME_PAIR_FORMS = {
   "tooltip-bg": ["role-tooltip-bg", "surface-popover"],
-  "segmented-control-track": "alpha-1",
-  "segmented-control-thumb": ["surface-popover", "alpha-2"],
+  "segmented-control-track": ["alpha-2", "alpha-1"],
+  "segmented-control-thumb": ["surface-popover", "alpha-3"],
   "radio-group-card-selected": ["role-accent-50", "role-accent-850"],
   "shortcut-cap-ink": ["gray-500", "gray-300"],
   "slider-track": "alpha-2",
