@@ -10,7 +10,7 @@ Add this marketplace once, then install the plugins you want. Each one switches 
 | [tide-pool](#tide-pool) | A tide pool look, with water that follows your pointer | Desktop and mobile apps |
 | [glurp-glurp](#glurp-glurp) | A *Dungeon Crawler Carl* sticker easter egg | Desktop and mobile apps |
 | [shh](#shh) | Trims chatty code comments without touching the code | Anywhere |
-| [hitbox](#hitbox) | Outlines and names every part of the app a mod can change | Made for the desktop app |
+| [hitbox](#hitbox) | Outlines and names every part of the app a mod can change | Terminal, desktop app |
 
 ## Install
 
@@ -23,6 +23,7 @@ claude plugin install shh@dmchale
 
 Swap `shh` for any plugin above. In a terminal session, the same commands work as `/plugin marketplace add …` and `/plugin install …`.
 
+Claude Code may warn that a plugin's hook "may approve or rewrite every tool call". [It can say that about any mod](https://github.com/anthropics/claude-code/issues/118257), even an empty one, because it doesn't check what the mod does. None of these plugins hook tool calls: `claude plugin validate plugins/<name>`, run in a clone of this repository, lists the events each one does hook.
 In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `dmchale/claude-plugins`, then Add plugin.
 
 To switch one off and on again:
@@ -118,6 +119,10 @@ For people making mods. Type `/hitbox` and the parts of the app a mod can draw g
 ![A mock-up of the Claude desktop app with hitboxes on: pink outlines around each message and tool call, blue ones around the rows above the message box, and a green one around a side pane that lists every part](plugins/hitbox/docs/mockup.png)
 
 *A mock-up with made-up content. The colors, names and pane text are the real ones.*
+
+And in a terminal:
+
+![Claude Code in a terminal with hitboxes on: pink outlines around the logo, a message and a reply, blue ones around the row above the prompt, small name tags on the one-line parts, and a green outline around the pane that lists every part](plugins/hitbox/docs/terminal.png)
 
 The idea comes from the mods that draw *Hollow Knight*'s hitboxes:
 

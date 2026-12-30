@@ -3,10 +3,30 @@
   "owner": { "name": "dmchale" },
   "description": "Claude Code plugins, skills and mods by dmchale",
   "plugins": [
-    { "name": "now-playing", "source": "./plugins/now-playing" },
-    { "name": "tide-pool", "source": "./plugins/tide-pool" },
-    { "name": "glurp-glurp", "source": "./plugins/glurp-glurp" },
-    { "name": "shh", "source": "./plugins/shh" },
-    { "name": "hitbox", "source": "./plugins/hitbox" }
+    {
+      "name": "now-playing",
+      "source": "./plugins/now-playing",
+      "description": "A Now Playing row above the prompt, fed by the Spotify connector"
+    },
+    {
+      "name": "tide-pool",
+      "source": "./plugins/tide-pool",
+      "description": "A tide pool look for the desktop and mobile apps: sea-glass colors, water that follows your pointer, and quiet surf"
+    },
+    {
+      "name": "glurp-glurp",
+      "source": "./plugins/glurp-glurp",
+      "description": "Type \"dungeon crawler carl\", or another nod to the books, and a GLURP! GLURP! sticker appears behind the conversation, tilts, and fades away"
+    },
+    {
+      "name": "shh",
+      "source": "./plugins/shh",
+      "description": "Quiets chatty code comments without touching the code"
+    },
+    {
+      "name": "hitbox",
+      "source": "./plugins/hitbox",
+      "description": "Type /hitbox to outline and name every part of the Claude app a mod can change"
+    }
   ]
 }

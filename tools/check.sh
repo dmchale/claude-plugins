@@ -20,6 +20,16 @@ run() {
 }
 
 run validate . --strict
+
+# The marketplace repeats each plugin's description, and nothing else keeps the two the same.
+if node -e '
+  const read = file => JSON.parse(require("fs").readFileSync(file, "utf8"))
+  const differ = read(".claude-plugin/marketplace.json").plugins.filter(
+    plugin => plugin.description !== read(`${plugin.source}/.claude-plugin/plugin.json`).description)
+  for (const plugin of differ) console.log(`FAIL  ${plugin.name}: marketplace.json and plugin.json describe it differently`)
+  process.exit(differ.length ? 1 : 0)
+'; then echo "ok    descriptions match"; else failed=1; fi
+
 for plugin in plugins/*/; do
   run validate "$plugin" --strict
   if [ -d "$plugin/tests" ]; then run test "$plugin"; fi
