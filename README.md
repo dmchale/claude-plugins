@@ -82,7 +82,7 @@ A theme of your own can offer the same: call `next(e)` before drawing your scene
 
 ## glurp-glurp
 
-Type **dungeon crawler carl** in the prompt box and a GLURP! GLURP! sticker pops up behind the conversation, wobbles, and zooms away. So do **dcc**, **my brother in carl**, **mongo is appalled** and **goddammit donut**, however you spell that last one. `/glurp` plays it on demand.
+Type **dungeon crawler carl** in the prompt box and a GLURP! GLURP! sticker appears behind the conversation, tilts, and fades away. So do **dcc**, **my brother in carl**, **mongo is appalled** and **goddammit donut**, however you spell that last one. `/glurp` plays it on demand.
 
 ![The GLURP! GLURP! sticker tilted over the conversation in the Claude desktop app's Code tab, showing through the message panels](plugins/glurp-glurp/docs/screenshot-desktop.png)
 

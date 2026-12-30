@@ -1,7 +1,7 @@
 {
   "name": "glurp-glurp",
-  "version": "0.2.1",
-  "description": "Type \"dungeon crawler carl\", or another nod to the books, and a GLURP! GLURP! sticker pops up behind the conversation, wobbles, and zooms away",
+  "version": "0.2.2",
+  "description": "Type \"dungeon crawler carl\", or another nod to the books, and a GLURP! GLURP! sticker appears behind the conversation, tilts, and fades away",
   "author": { "name": "dmchale" },
   "license": "MIT"
 }
