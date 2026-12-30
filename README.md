@@ -1,5 +1,7 @@
 # Claude Code plugins by dmchale
 
+[![Test plugins](https://github.com/dmchale/claude-plugins/actions/workflows/test.yml/badge.svg)](https://github.com/dmchale/claude-plugins/actions/workflows/test.yml)
+
 Add this marketplace once, then install the plugins you want. Each one switches on and off by itself.
 
 | Plugin | What it does | Works in |
@@ -49,7 +51,7 @@ A row above the prompt that shows what's playing on Spotify.
 ![The Now Playing row above the prompt in a terminal: If I Had $1,000,000 by Barenaked Ladies, 4:26, with Open in Spotify and a heart on the right](plugins/now-playing/docs/screenshot-terminal.png)
 
 - **Needs the Spotify connector**, added and signed in: Settings → Connectors at claude.ai or in the desktop app.
-- **Open in Spotify** opens the track, and **♡** saves it to your library.
+- **Open in Spotify** opens the track, and the heart shows whether it's in your library: **♡** saves it, **♥** takes it back out.
 - `/now-playing` hides the row or brings it back. It also hides itself when nothing is playing.
 - However many sessions you have open, one asks Spotify for all of them: every 15 seconds while a song plays, less often otherwise, and not at all after you've been away for 15 minutes.
 - Spotify withholds the details of some tracks from its connector. For those, the row says it can't tell you what's playing.
@@ -60,6 +62,12 @@ The Spotify icon's shape comes from [Simple Icons](https://simpleicons.org/) (CC
 ## tide-pool
 
 You're looking down into a shallow tide pool: sea-glass greens by day, the same pool under the moon in dark mode.
+
+![A mock-up of the Claude desktop app in light mode: a conversation on frosted glass over a sunlit pool, with a starfish, an anemone and kelp](plugins/tide-pool/docs/mockup-light.png)
+
+![The same mock-up in dark mode: the pool under the moon, in deep teal](plugins/tide-pool/docs/mockup-dark.png)
+
+*Mock-ups with made-up content. The pool and its colors are the real ones; the moving water isn't shown.*
 
 - **Water (desktop app):** light drifts across the sand, your pointer leaves a wake, and each click sends out a ripple.
 - **Still picture:** the phone, Reduce Motion, and any app that plays no shaders show the pool still.
@@ -75,7 +83,7 @@ Type **dungeon crawler carl** in the prompt box and a GLURP! GLURP! sticker pops
 ![The GLURP! GLURP! sticker tilted over the conversation in the Claude desktop app's Code tab, showing through the message panels](plugins/glurp-glurp/docs/screenshot-desktop.png)
 
 - In a terminal, which has no backdrop to draw on, you get a "GLURP! GLURP!" toast instead.
-- **It resets the session's theme** when it finishes, so it also clears a theme set by another plugin. With tide-pool, run `/tide-pool` to get the pool back.
+- **Your theme stays.** Over a theme with a scene, such as tide-pool, the sticker is drawn into the scene, behind that theme's own frosted glass, and moving water holds still for the few seconds it plays. Any other plugin's theme is set back when it finishes.
 - It plays once each time a phrase appears; clear the phrase from the box to arm it again.
 - The phrase check happens on your computer. What you type isn't stored or sent anywhere.
 
@@ -102,7 +110,21 @@ If another skill already uses the name, type `/shh:shh`.
 
 These are mostly tech demos. Issues are welcome; I'm not taking pull requests.
 
-Mods have tests: `claude plugin test plugins/now-playing`, for example.
+Mods have tests: `claude plugin test plugins/now-playing`, for example. They need Claude Code 2.1.358 or newer; 2.1.326 doesn't know theme sounds, so some of tide-pool's fail there. GitHub runs them on each push to `main`, and weekly against the latest Claude Code.
+
+`bash tools/check.sh` validates and tests everything. To have it stop a bad push to `main`, turn on the repository's hook once per clone:
+
+```
+git config core.hooksPath .githooks
+```
+
+shh has eval cases instead, which run Claude for real and so use your account:
+
+```
+claude plugin eval plugins/shh --scaffold --allow-tools Edit Write --no-publish
+```
+
+They check that the code is untouched, line for line, and that the comments worth keeping are still there.
 
 ## License
 

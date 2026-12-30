@@ -1,0 +1,29 @@
+name: Test plugins
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Claude Code updates often, and mods depend on it: check weekly with nothing pushed.
+    - cron: '17 9 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@latest && claude --version
+
+      - name: Validate and test
+        run: bash tools/check.sh

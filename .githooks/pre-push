@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Stops a push to main whose plugins don't pass tools/check.sh.
+# Checks the commit being pushed, not the files on disk.
+set -euo pipefail
+
+while read -r _ sha remote_ref _; do
+  [ "$remote_ref" = refs/heads/main ] || continue
+  [[ "$sha" =~ ^0+$ ]] && continue # Deleting the branch.
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  git archive "$sha" | tar -x -C "$dir"
+  if ! (cd "$dir" && bash tools/check.sh); then
+    echo "Push stopped: the checks above failed. If your Claude Code is out of date, run 'claude update'." >&2
+    exit 1
+  fi
+done
