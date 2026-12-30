@@ -104,6 +104,12 @@ const SILENT: ThemeSetArgs = {
 
 const LOOK: ThemeSetArgs = { ...SILENT, sound: SOUND }
 
+// The person turned the pool off. Kept for the session, so a reload doesn't bring it back.
+const isOff = { plugin: 'tide-pool', key: 'isOff' } as const
+
+const ON = ['on', 'enable', 'start', 'show']
+const OFF = ['off', 'disable', 'stop', 'hide']
+
 // Whether the look went in with its sound. Some builds drop the sound without a word.
 let hasSound = false
 
@@ -144,7 +150,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'tide-pool',
-      description: 'Bring the tide pool look back, or "/tide-pool off" for the app\'s own',
+      description: 'Turn the tide pool look on or off',
+      argumentHint: '[on|off]',
     })
 
     // While building: the one kind of contrast line that stops Desktop painting the colors.
@@ -152,6 +159,8 @@ export const register: Register = on => {
     if (unpainted !== undefined) {
       $.ui.log(unpainted)
     }
+
+    if ((await $.state.get(isOff)).value === true) return next(e)
 
     const set = await setLook($)
     if (!set.isDrawn) {
@@ -169,12 +178,20 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'tide-pool' }, async ($, e) => {
-    if (e.args.trim().toLowerCase() === 'off') {
+    const typed = e.args.trim().toLowerCase()
+    // On its own, the command flips the look.
+    const arg = typed || ((await $.state.get(isOff)).value === true ? 'on' : 'off')
+    if (OFF.includes(arg)) {
+      await $.state.set(isOff, true)
       // The person asked: this clears whatever theme stands, as any clear does.
       await $.theme.clear()
 
       return { text: 'Tide pool is off for this session. /tide-pool brings it back.' }
     }
+    if (!ON.includes(arg)) {
+      return { text: `Nothing changed: "${arg}" isn't something /tide-pool knows. Use /tide-pool on or /tide-pool off.` }
+    }
+    await $.state.set(isOff, false)
     // Clear first, then set: the app gets a new backdrop rather than the same
     // one again, in the hope it loads a shader edited during the session at
     // once instead of at the next turn. The person asked for this look, so
