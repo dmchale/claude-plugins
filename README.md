@@ -115,6 +115,16 @@ If another skill already uses the name, type `/shh:shh`.
 
 For people making mods. Type `/hitbox` and the parts of the app a mod can draw get a bright outline with their name on it, as in a game's hitbox view. The names are the ones you'd write in a `ui.render` hook. Type it again to turn them off.
 
+![A mock-up of the Claude desktop app with hitboxes on: pink outlines around each message and tool call, blue ones around the rows above the message box, and a green one around a side pane that lists every part](plugins/hitbox/docs/mockup.png)
+
+*A mock-up with made-up content. The colors, names and pane text are the real ones.*
+
+The idea comes from the mods that draw *Hollow Knight*'s hitboxes:
+
+![A Hollow Knight screenshot with hitboxes drawn: green lines along the ground and walls, red ones around the thorns, and a small yellow box on the Knight](plugins/hitbox/docs/hollow-knight-hitboxes.webp)
+
+*Screenshot by [u/FiniteInfinity0](https://www.reddit.com/user/FiniteInfinity0/), from [This game has some janky hitboxes](https://www.reddit.com/r/HollowKnight/comments/x3cbr0/this_game_has_some_janky_hitboxes/) on r/HollowKnight. Hollow Knight is a game by Team Cherry; this plugin is not affiliated with or endorsed by them.*
+
 - **Colors:** pink is the conversation, blue is around the message box, and green is everywhere else.
 - **A pane** opens beside the chat with the full list, for the parts that aren't on screen or can't take an outline.
 - **Empty spots show too:** the row above the message box, and the gutter to its right when the window is wide enough.
@@ -144,4 +154,4 @@ They check that the code is untouched, line for line, and that the comments wort
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The exception is tide-pool's color helper, `make-colors.js` and `make-colors.d.ts` in `plugins/tide-pool/hooks/`, copied unchanged from Claude Code's plugin-authoring skill.
+MIT; see [LICENSE](LICENSE). The Hollow Knight screenshot isn't covered: it belongs to its owners. Another exception is tide-pool's color helper, `make-colors.js` and `make-colors.d.ts` in `plugins/tide-pool/hooks/`, copied unchanged from Claude Code's plugin-authoring skill.
