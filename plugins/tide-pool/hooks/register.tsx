@@ -9,6 +9,7 @@ import { POOL_SVG } from './pool-svg'
 
 const PLUGIN = 'tide-pool'
 const SCENE = 'tide-pool'
+const POOL_ALT = 'Looking down into a shallow tide pool: sand, pebbles, kelp, a starfish and anemones'
 
 // Sunlit shallows by day; the same pool under the moon by night.
 const { theme, problems } = makeColors({
@@ -123,6 +124,22 @@ async function setLook($: EngineInterface): Promise<ThemeResult> {
   }
 }
 
+// The most an Svg's source may hold.
+const MAX_SOURCE = 131_072
+
+/** The pool with another plugin's Svg over all of it, or undefined where that doesn't fit. */
+function poolUnder(layer: string): string | undefined {
+  const [tag] = /<svg\b[^>]*>/.exec(layer) ?? []
+  if (tag === undefined || !/\sviewBox=/.test(tag)) return undefined
+  // Its own size and place give way to the pool's; its viewBox scales it to fit.
+  const fitted = tag
+    .replace(/\s(?:x|y|width|height)=(?:"[^"]*"|'[^']*')/g, '')
+    .replace('<svg', '<svg x="0" y="0" width="1600" height="1000"')
+  const end = POOL_SVG.lastIndexOf('</svg>')
+  const source = `${POOL_SVG.slice(0, end)}${layer.slice(layer.indexOf(tag)).replace(tag, () => fitted)}</svg>`
+  return source.length <= MAX_SOURCE ? source : undefined
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -173,7 +190,7 @@ export const register: Register = on => {
   })
 
   // The pool and the water over it. Another mod's scene is left to that mod.
-  on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
     if (e.surface !== 'desktop' && e.surface !== 'mobile') {
       return next(e)
     }
@@ -182,12 +199,20 @@ export const register: Register = on => {
     }
     const { Shader, Svg } = $.ui.resolve(e)
 
+    // A plugin beneath this one may answer with an Svg of its own to lay over the pool.
+    // The water would cover it, so the pool holds still for as long as one does.
+    const layer = await next(e)
+    if (layer?.type === 'Svg') {
+      const source = poolUnder(layer.props.source)
+      if (source !== undefined) return <Svg source={source} alt={`${POOL_ALT}, with ${layer.props.alt}`} isInteractive />
+    }
+
     // The phone, Reduce Motion, and any app that plays no shader show the Svg alone.
     return (
       <Shader module="./water.ts">
         <Svg
           source={POOL_SVG}
-          alt="Looking down into a shallow tide pool: sand, pebbles, kelp, a starfish and anemones"
+          alt={POOL_ALT}
           isInteractive
         />
       </Shader>

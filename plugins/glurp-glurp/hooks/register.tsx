@@ -149,6 +149,12 @@ function stickOnto(source: string, isPhone: boolean): string | undefined {
   return `${source.slice(0, end)}${scene.style}<g transform="${at}">${scene.sticker}</g></svg>`
 }
 
+/** The sticker with nothing behind it, for a theme to lay over its own scene. */
+function stickerAlone(isPhone: boolean): string {
+  const blank = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"></svg>`
+  return stickOnto(blank, isPhone) ?? scene.svg
+}
+
 let scene = buildScene() // built ahead of time; a fresh one is prepared after each play
 let isArmed = true
 let isShowing = false
@@ -224,6 +230,13 @@ function svgOf(tree: RenderElement): { source: string; alt: string } | undefined
   return typeof under === 'object' && under.type === 'Svg' ? under.props : undefined
 }
 
+/** Whether a tree draws any picture: with none beneath us, nobody there drew the scene. */
+function hasPicture(tree: unknown): boolean {
+  if (typeof tree !== 'object' || tree === null) return false
+  const { type, children } = tree as { type?: string; children?: unknown }
+  return type === 'Svg' || type === 'Shader' || (Array.isArray(children) && children.some(hasPicture))
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'glurp', description: 'Replay the GLURP! GLURP! sticker' })
@@ -249,11 +262,13 @@ export const register: Register = on => {
   })
 
   on('theme.set', async ($, e, next) => {
+    const isTheirs = next.origin.plugin !== PLUGIN
+    // Forgotten before the set, not after: an app may draw the new scene while the set is under way.
+    if (isTheirs) isTheirSceneDrawn = false
     const set = await next(e)
-    if (next.origin.plugin !== PLUGIN) {
+    if (isTheirs) {
       standing = e
       isOursUp = false
-      isTheirSceneDrawn = false
     }
     return set
   })
@@ -278,6 +293,10 @@ export const register: Register = on => {
     isTheirSceneDrawn = true
     const theirs = await next(e)
     if (!isShowing) return theirs
+    // Nothing beneath us: the scene's owner is above, and may lay what we answer over its scene.
+    if (!hasPicture(theirs)) {
+      return <Svg source={stickerAlone(e.surface === 'mobile')} alt="a GLURP! GLURP! sticker" isInteractive />
+    }
     const drawing = svgOf(theirs)
     const source = drawing && stickOnto(drawing.source, e.surface === 'mobile')
     // A scene we can't draw into is left as it is.

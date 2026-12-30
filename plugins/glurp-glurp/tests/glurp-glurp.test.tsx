@@ -28,7 +28,7 @@ const backdrop = (surface: 'desktop' | 'mobile' | 'terminal', plugin = 'glurp-gl
  * Stands in for the engine: the prompt box applies each edit, the theme is
  * drawn by a client, and a clock moves only when the test moves it.
  */
-function engine(on: On, isDrawn = true) {
+function engine(on: On, isDrawn = true, duringSet?: () => Promise<void>) {
   const themes: ThemeSetArgs[] = []
   const toasts: string[] = []
   let clears = 0
@@ -40,8 +40,9 @@ function engine(on: On, isDrawn = true) {
     cursor: e.start + e.inputText.length,
   }))
   on('prompt.change', (_, e) => ({ text: e.text, cursor: e.cursor }))
-  on('theme.set', (_, e) => {
+  on('theme.set', async (_, e) => {
     themes.push(e)
+    await duringSet?.()
     return { value: isDrawn ? { isDrawn: true, requestId: 'backdrop' } : { isDrawn: false, reason: 'no client' } }
   })
   on('theme.clear', () => {
@@ -323,6 +324,17 @@ const POOL = {
   },
 }
 
+// Sets the pool's theme but draws nothing, as the scene looks from beneath its owner.
+const UNDRAWN = {
+  name: 'pool',
+  register(on: On) {
+    on('session.start', async ($, e, next) => {
+      await $.theme.set({ backdrop: { scene: 'pool', glass: { blur: 14, opacity: 0.55 } } })
+      return next(e)
+    })
+  },
+}
+
 const poolBackdrop = (surface: 'desktop' | 'mobile') =>
   ({
     plugin: 'glurp-glurp',
@@ -355,6 +367,45 @@ test("over another plugin's scene, the sticker is drawn into it and the theme is
 
   expect(themes).toHaveLength(1) // The pool's own.
   expect(clears()).toBe(0)
+  expect(toasts).toEqual([])
+})
+
+test("a scene drawn while its theme is still being set gets the sticker, not the toast", { plugins: [POOL] }, async ($, on) => {
+  const mount = () => $.ui.mount(poolBackdrop('desktop'))
+  let ui: Awaited<ReturnType<typeof mount>> | undefined
+  const { toasts, clock } = engine(on, true, async () => {
+    ui = await mount()
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await type($, '', PHRASE)
+  await clock.settle()
+
+  expect(String((await ui?.find({ type: 'Svg' }))?.props.source)).toContain('GLURP!')
+  expect(toasts).toEqual([])
+})
+
+test('beneath the scene its owner draws, it answers with the sticker alone, and only during a play', { plugins: [UNDRAWN] }, async ($, on) => {
+  const { themes, toasts, clock } = engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const ui = await $.ui.mount(poolBackdrop(surface))
+    expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+
+    await type($, '', PHRASE)
+    await clock.settle()
+    const source = String((await ui.find({ type: 'Svg' }))?.props.source)
+    expect(source).toContain('GLURP!')
+    expect(source).toContain('viewBox=')
+
+    await clock.advance(ANIMATION)
+    expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+    await ui.unmount()
+    await promptBox($).change({ text: '', cursor: 0, origin: { kind: 'clear' } })
+  }
+
+  expect(themes).toHaveLength(1)
   expect(toasts).toEqual([])
 })
 

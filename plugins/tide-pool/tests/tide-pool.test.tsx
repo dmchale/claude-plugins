@@ -81,6 +81,45 @@ test('the pool is drawn as water over a still picture, on desktop and phone', as
   }
 })
 
+test('an Svg from a plugin beneath is laid over the pool, and the water is back once it goes', async ($, on) => {
+  let layer: string | undefined = '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="30" viewBox="0 0 160 90"><path class="hat" width="7" d="M0 0H9"/></svg>'
+  on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
+    if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
+    const { Svg, Text } = $.ui.resolve(e)
+
+    return layer === undefined ? <Text>nothing</Text> : <Svg source={layer} alt="a hat" />
+  })
+  const drawn = async (surface: 'desktop' | 'mobile') => {
+    const ui = await $.ui.mount({ ...BACKDROP, surface })
+    const svg = await ui.find({ type: 'Svg' })
+    const isWater = (await ui.find({ type: 'Shader' })) !== undefined
+    await ui.unmount()
+
+    return { source: String(svg?.props.source), alt: String(svg?.props.alt), isWater }
+  }
+
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const { source, alt, isWater } = await drawn(surface)
+    expect(isWater).toBe(false)
+    expect(source).toContain('id="floor"')
+    // Fitted to the whole pool, whatever size it gave itself; what's inside is untouched.
+    expect(source).toContain('<svg x="0" y="0" width="1600" height="1000" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><path class="hat" width="7"')
+    expect(source.endsWith('</svg></svg>')).toBe(true)
+    expect(alt).toContain('with a hat')
+  }
+
+  // One that can't be fitted, or would make the picture too big to draw, is left out.
+  for (const bad of ['<svg><path d="M0 0H9"/></svg>', `<svg viewBox="0 0 9 9"><path d="${'M0 0H9'.repeat(21_800)}"/></svg>`]) {
+    layer = bad
+    expect((await drawn('desktop')).isWater).toBe(true)
+  }
+
+  layer = undefined
+  const { source, isWater } = await drawn('desktop')
+  expect(isWater).toBe(true)
+  expect(source).not.toContain('hat')
+})
+
 test("another mod's scene is left to that mod", async ($, on) => {
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)

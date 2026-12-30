@@ -76,6 +76,10 @@ You're looking down into a shallow tide pool: sea-glass greens by day, the same 
 
 The terminal and editors draw no themes, so there it does nothing.
 
+**For plugin authors: drawing over the pool.** From a `ui.render` hook on `Backdrop`, answer with a single `Svg` that has a `viewBox`, and tide-pool lays it over the whole pool. The water holds still while you answer with one, so stop when you're done, and call `$.ui.invalidate('ui.render')` each time you start or stop. Your drawing shares a document with the pool's, so give its classes, ids and animations names of their own.
+
+A theme of your own can offer the same: call `next(e)` before drawing your scene, and draw any `Svg` it returns on top.
+
 ## glurp-glurp
 
 Type **dungeon crawler carl** in the prompt box and a GLURP! GLURP! sticker pops up behind the conversation, wobbles, and zooms away. So do **dcc**, **my brother in carl**, **mongo is appalled** and **goddammit donut**, however you spell that last one. `/glurp` plays it on demand.
@@ -83,7 +87,7 @@ Type **dungeon crawler carl** in the prompt box and a GLURP! GLURP! sticker pops
 ![The GLURP! GLURP! sticker tilted over the conversation in the Claude desktop app's Code tab, showing through the message panels](plugins/glurp-glurp/docs/screenshot-desktop.png)
 
 - In a terminal, which has no backdrop to draw on, you get a "GLURP! GLURP!" toast instead.
-- **Your theme stays.** Over a theme with a scene, such as tide-pool, the sticker is drawn into the scene, behind that theme's own frosted glass, and moving water holds still for the few seconds it plays. Any other plugin's theme is set back when it finishes.
+- **Your theme stays.** Over a theme with a scene, such as tide-pool, the sticker is drawn into the scene, behind that theme's own frosted glass, and moving water holds still for the few seconds it plays. A theme that loads first has to [let other plugins draw over it](#tide-pool), as tide-pool does; over one that doesn't, you get the toast. A theme with no scene is set back when the sticker finishes.
 - It plays once each time a phrase appears; clear the phrase from the box to arm it again.
 - The phrase check happens on your computer. What you type isn't stored or sent anywhere.
 
