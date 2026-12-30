@@ -50,7 +50,11 @@ type Extra = {
   env?: Record<string, string>
   /** Collects each URL the mod fetched. */
   fetched?: string[]
+  /** What Spotify answers a save or a removal; it takes them when absent. */
+  onLibrary?: () => McpToolResult | Promise<McpToolResult>
 }
+
+const DONE: McpToolResult = { content: [{ type: 'text', text: 'Done' }], isError: false }
 
 /**
  * Stands in for the engine and Spotify's connector, answering with `answer`,
@@ -72,6 +76,9 @@ function engine(
   const ran: string[][] = []
   // The time of each ask for what plays.
   const asked: number[] = []
+  // Each press of the heart that reached Spotify: the tool and the track.
+  const library: string[] = []
+  const toasts: string[] = []
   const clock = mock.clock(on, { now: 1_000 })
   mock.store(on, stored)
   mock.env(on, env)
@@ -106,9 +113,17 @@ function engine(
             : { isConnected: false, reason: 'unlisted', message: 'No such server.' },
     }
   })
-  on('mcp.call', (_, e) => {
-    if (e.tool === 'get_currently_playing') asked.push(clock.now())
+  on('mcp.call', async (_, e) => {
+    if (e.tool !== 'get_currently_playing') {
+      library.push(`${e.tool} ${String((e.args as { uri?: string }).uri)}`)
+      return { value: (await extra.onLibrary?.()) ?? DONE }
+    }
+    asked.push(clock.now())
     return { value: typeof answer === 'function' ? answer() : answer }
+  })
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
   })
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('process.run', (_, e) => {
@@ -124,7 +139,7 @@ function engine(
       },
     }
   })
-  return { ran, clock, asked }
+  return { ran, clock, asked, library, toasts }
 }
 
 const TRACK_URI = 'spotify:track:0KeDuUqEX3P0cKzRD5pEom'
@@ -557,5 +572,100 @@ test('Resume on the paused row asks Spotify again', async ($, on) => {
   await ui.press({ key: 'resume' })
   expect(asked.length).toBe(before + 1)
   expect(await ui.find({ type: 'Text', text: /If I Had/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+// --- The heart: Spotify's word on the library, and a toggle.
+
+/** Spotify's answer for a song, in the library or not. */
+const song = (isSaved: boolean, uri = TRACK_URI): McpToolResult => ({
+  content: [{
+    type: 'text',
+    text: PLAYING.replace('"NOT_SAVED"', isSaved ? '"SAVED"' : '"NOT_SAVED"').replace(TRACK_URI, uri),
+  }],
+  isError: false,
+})
+const OTHER_URI = 'spotify:track:other'
+
+test("the heart starts as Spotify has it, for each song", async ($, on) => {
+  let playing = song(true)
+  const { clock } = engine(on, () => playing)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount(band('desktop'))
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  expect((await ui.find({ key: 'save-hint' }))?.text).toBe('Remove from your Spotify library')
+
+  playing = song(false, OTHER_URI)
+  await clock.advance(16_000)
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+
+  playing = song(true)
+  await clock.advance(16_000)
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  await ui.unmount()
+})
+
+test('a press saves, another takes it back', async ($, on) => {
+  const { library, toasts } = engine(on, song(false))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'save' })
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  await ui.press({ key: 'save' })
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+  await ui.unmount()
+
+  expect(library).toEqual([`save_to_library ${TRACK_URI}`, `remove_from_library ${TRACK_URI}`])
+  expect(toasts).toEqual([
+    'Saved "If I Had $1,000,000" to your Spotify library',
+    'Removed "If I Had $1,000,000" from your Spotify library',
+  ])
+})
+
+test('a removal holds while Spotify still says saved, then Spotify has the last word', async ($, on) => {
+  const { clock } = engine(on, song(true)) // Never catches up.
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'save' })
+  await clock.advance(33_000)
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+  await clock.advance(MIN)
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  await ui.unmount()
+})
+
+test("a song that starts while a save is under way doesn't take its heart", async ($, on) => {
+  let playing = song(false)
+  let finish = () => {}
+  const { clock, library } = engine(on, () => playing, true, 'connected', {
+    onLibrary: () => new Promise(answer => (finish = () => answer(DONE))),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount(band('desktop'))
+  const press = ui.press({ key: 'save' })
+  playing = song(false, OTHER_URI)
+  await clock.advance(16_000)
+  finish()
+  await press
+
+  expect(library).toEqual([`save_to_library ${TRACK_URI}`])
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+  await ui.unmount()
+})
+
+test('a refused removal leaves the heart and says why', async ($, on) => {
+  const { toasts } = engine(on, song(true), true, 'connected', {
+    onLibrary: () => ({ content: [{ type: 'text', text: 'Not now' }], isError: true }),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'save' })
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  expect(toasts).toEqual(["Couldn't remove: Not now"])
   await ui.unmount()
 })

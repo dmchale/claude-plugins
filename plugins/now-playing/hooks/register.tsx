@@ -29,6 +29,8 @@ const ERROR_MAX_MS = 5 * 60_000
 const BUSY = /rate.?limit|too many requests|\b429\b/i
 // Through an error, the song Spotify showed this recently stays up.
 const KEEP_MS = 2 * 60_000
+// How long a press of the heart outranks what Spotify says of the library.
+const SETTLE_MS = 60_000
 // An answer older than this is not shown when a session starts.
 const STALE_MS = 11 * 60_000
 
@@ -258,6 +260,9 @@ let isSeenPending = false
 let isAskPending = false
 // The shared answer this session shows, by when it was asked.
 let adoptedAt = 0
+// The heart's last press that Spotify took, and whether one is still under way.
+let pressed: { uri: string; isSaved: boolean; at: number } | undefined
+let isPressing = false
 
 // Claude Code joins claude.ai connectors a few seconds into a session, and
 // until then Spotify's isn't listed. So for a while after start, a connector
@@ -387,18 +392,25 @@ async function markSeen($: EngineInterface, t: number) {
   }
 }
 
+/**
+ * Whether a song just shown is in the library: Spotify's word, except that it
+ * can lag a press of the heart, which stands until Spotify agrees or has had time to.
+ */
+function savedState(p: Playback): boolean | undefined {
+  const said = p.track?.isSaved
+  if (!pressed || p.track?.uri !== pressed.uri) return said
+  if (p.fetchedAt < pressed.at + SETTLE_MS) return pressed.isSaved
+  pressed = undefined
+  return said
+}
+
 /** Shows the shared answer when it is newer than what this session shows. */
 async function adopt($: EngineInterface, feed: Feed, t: number) {
   const p = feed.playback
   if (!p || feed.askedAt <= adoptedAt || t - feed.askedAt > STALE_MS) return
   adoptedAt = feed.askedAt
-  await update($, playback, prev => ({
-    ...p,
-    // Spotify's word on the library, kept lit if the person just saved it.
-    isSaved:
-      (prev.track?.uri !== undefined && prev.track.uri === p.track?.uri && prev.isSaved) ||
-      p.track?.isSaved,
-  }))
+  const isSaved = savedState(p)
+  await update($, playback, (): Playback => ({ ...p, isSaved }))
 }
 
 /**
@@ -553,23 +565,36 @@ async function tick($: EngineInterface) {
   }
 }
 
-/** Saves the playing track to the person's Spotify library. */
-async function save($: EngineInterface, track: Track) {
-  await markSeen($, await $.clock.now())
-  if (!track.uri) return
-  // The song may have come from another session's ask: find this one's connector.
-  const found = server ? { server } : await findServer($)
-  if (!('server' in found)) {
-    $.ui.toast("Couldn't reach Spotify's connector from this session")
-    return
+/** Saves the track to the person's Spotify library, or takes it out. */
+async function setSaved($: EngineInterface, track: Track, isSaved: boolean) {
+  const uri = track.uri
+  if (!uri || isPressing) return
+  isPressing = true
+  try {
+    await markSeen($, await $.clock.now())
+    // The song may have come from another session's ask: find this one's connector.
+    const found = server ? { server } : await findServer($)
+    if (!('server' in found)) {
+      $.ui.toast("Couldn't reach Spotify's connector from this session")
+      return
+    }
+    const result = await $.mcp.call(found.server, isSaved ? 'save_to_library' : 'remove_from_library', { uri })
+    if (result.isError) {
+      $.ui.toast(`Couldn't ${isSaved ? 'save' : 'remove'}: ${textOf(result).slice(0, 120)}`)
+      return
+    }
+    pressed = { uri, isSaved, at: await $.clock.now() }
+    // The song may have changed while Spotify answered: only the pressed one's heart changes.
+    await update($, playback, prev => (prev.track?.uri === uri ? { ...prev, isSaved } : prev))
+    $.ui.toast(
+      isSaved ? `Saved "${track.title}" to your Spotify library` : `Removed "${track.title}" from your Spotify library`,
+    )
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err)
+    $.ui.toast(`Couldn't ${isSaved ? 'save' : 'remove'}: ${why.slice(0, 120)}`)
+  } finally {
+    isPressing = false
   }
-  const result = await $.mcp.call(found.server, 'save_to_library', { uri: track.uri })
-  if (result.isError) {
-    $.ui.toast(`Couldn't save: ${textOf(result).slice(0, 120)}`)
-    return
-  }
-  await update($, playback, prev => ({ ...prev, isSaved: true }))
-  $.ui.toast(`Saved "${track.title}" to your Spotify library`)
 }
 
 /** Asks Spotify now, whatever the schedule, from a fresh look-up of the connector. */
@@ -941,7 +966,7 @@ export const register: Register = on => {
             // It sits left of the buttons, so showing it moves neither.
             <Box key={SAVE_HINT} display="none" hover={{ scope: SAVE_HINT, display: 'flex' }}>
               <Text dimColor italic>
-                {p.isSaved ? 'In your Spotify library' : 'Save to your Spotify library'}
+                {p.isSaved ? 'Remove from your Spotify library' : 'Save to your Spotify library'}
               </Text>
             </Box>
           )}
@@ -962,7 +987,7 @@ export const register: Register = on => {
               plain
               dimColor={!p.isSaved}
               hover={{ scope: SAVE_HINT }}
-              onPress={() => save($, track)}
+              onPress={() => setSaved($, track, !p.isSaved)}
             />
           )}
         </Box>
