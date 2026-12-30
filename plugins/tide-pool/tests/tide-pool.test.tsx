@@ -122,4 +122,19 @@ test('/tide-pool off clears the look, and /tide-pool brings it back', async ($, 
   expect(clears).toBe(2)
   expect(sets).toBe(1)
   expect(on_.text).toContain('Tide pool is on')
+  expect(on_.text).toContain('speaker')
+})
+
+test('without its sound, the look says nothing of a speaker', async ($, on) => {
+  on('theme.clear', () => ({ value: { isDrawn: false, reason: 'cleared' } }))
+  on('theme.set', (_, e) => {
+    if (e.sound !== undefined) {
+      throw new Error('sound: not taken by this build')
+    }
+
+    return { value: DRAWN }
+  })
+
+  const ran = await $.command.run({ command: 'tide-pool', args: '', ...TYPED })
+  expect(ran.text).toBe('Tide pool is on.')
 })

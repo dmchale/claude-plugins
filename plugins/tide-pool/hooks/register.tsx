@@ -103,6 +103,9 @@ const SILENT: ThemeSetArgs = {
 
 const LOOK: ThemeSetArgs = { ...SILENT, sound: SOUND }
 
+// Whether the look went in with its sound. Some builds drop the sound without a word.
+let hasSound = false
+
 // The whole look, or the look without sound where this build refuses the sound.
 // Never throws: a look that can't be set mustn't hold up the session.
 async function setLook($: EngineInterface): Promise<ThemeResult> {
@@ -142,6 +145,12 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('theme.set', ($, e, next) => {
+    if (next.origin.plugin === PLUGIN) hasSound = e.sound !== undefined
+
+    return next(e)
+  })
+
   on('command.run', { command: 'tide-pool' }, async ($, e) => {
     if (e.args.trim().toLowerCase() === 'off') {
       // The person asked: this clears whatever theme stands, as any clear does.
@@ -158,7 +167,7 @@ export const register: Register = on => {
 
     return {
       text: set.isDrawn
-        ? 'Tide pool is on. Turn on the speaker in the title bar to hear the surf.'
+        ? `Tide pool is on.${hasSound ? ' In the desktop app, the speaker in the title bar turns on the surf.' : ''}`
         : `Tide pool is set, but nothing here draws it: ${set.reason}`,
     }
   })
