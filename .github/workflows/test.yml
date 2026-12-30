@@ -27,3 +27,7 @@ jobs:
 
       - name: Validate and test
         run: bash tools/check.sh
+
+      - name: Check that hitbox lists every part
+        if: ${{ !cancelled() }}
+        run: node tools/check-hitbox-parts.mjs

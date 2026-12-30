@@ -130,13 +130,14 @@ The idea comes from the mods that draw *Hollow Knight*'s hitboxes:
 - **Empty spots show too:** the row above the message box, and the gutter to its right when the window is wide enough.
 - **Some need a nudge:** type `/` to see the slash menu's marks, and right-click a message to see that menu's row and the name of what you clicked.
 - **Backdrop** is listed but not outlined, so your theme stays as it is.
-- It's made for the desktop app. The parts only a terminal draws, such as the status line, aren't covered.
+- **In a terminal** it also covers what only a terminal draws, such as the status line, the logo and permission prompts. One-line parts get their name beside them instead of an outline, to save space.
+- **The pane** lists only the parts that the app you're in can draw.
 
 ## Feedback
 
 These are mostly tech demos. Issues are welcome; I'm not taking pull requests.
 
-Mods have tests: `claude plugin test plugins/now-playing`, for example. They need Claude Code 2.1.358 or newer; 2.1.326 doesn't know theme sounds, so some of tide-pool's fail there. GitHub runs them on each push to `main`, and weekly against the latest Claude Code.
+Mods have tests: `claude plugin test plugins/now-playing`, for example. They need Claude Code 2.1.358 or newer; 2.1.326 doesn't know theme sounds, so some of tide-pool's fail there. GitHub runs them on each push to `main`, and weekly against the latest Claude Code. It also runs `node tools/check-hitbox-parts.mjs`, which fails when Claude Code adds, moves or drops a part that hitbox should list.
 
 `bash tools/check.sh` validates and tests everything. The repository's hook runs it before each push to `main`, and also stops the push if a plugin changed without a higher version (changes to its `tests`, `evals` or `docs` don't need one). Another hook stops commits that credit Claude as an author. Turn the hooks on once per clone:
 

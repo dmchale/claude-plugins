@@ -1,6 +1,6 @@
 {
   "name": "hitbox",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Type /hitbox to outline and name every part of the Claude app a mod can change",
   "author": { "name": "dmchale" },
   "license": "MIT",

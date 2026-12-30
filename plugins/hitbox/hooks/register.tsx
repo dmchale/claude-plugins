@@ -5,6 +5,8 @@ import { CHAT, GROUPS, PLACE, PROMPT } from './parts'
 
 const PANE = 'hitbox'
 const INK = '#000000'
+/** A border costs a terminal two lines, so there these get their name beside them. */
+const ONE_LINE = ['ToolGroup', 'Spinner', 'ToolProgress', 'TurnDuration', 'InfoNotice']
 const isOn = atom({ plugin: 'hitbox', key: 'isOn' } as const, false)
 
 async function turn($: EngineInterface, on: boolean) {
@@ -42,6 +44,10 @@ export const register: Register = on => {
         'CommandOutput',
         'Placed',
         'Spinner',
+        'ToolProgress',
+        'TurnDuration',
+        'Welcome',
+        'InfoNotice',
       ],
       plugin: '*',
     },
@@ -49,6 +55,17 @@ export const register: Register = on => {
       if (!(await read($, isOn))) return next(e)
       const { Box, Text } = $.ui.resolve(e)
       const tool = e.component === 'ToolUse' || e.component === 'ToolResult' ? ` · ${e.props.tool}` : ''
+
+      if (e.surface === 'terminal' && ONE_LINE.includes(e.component)) {
+        return (
+          <Box gap={1}>
+            <Box flexShrink={0}>
+              <Text color={INK} backgroundColor={CHAT}>{` ${e.component} `}</Text>
+            </Box>
+            {await next(e)}
+          </Box>
+        )
+      }
 
       return (
         <Box flexDirection="column" gap="xs" borderStyle="round" borderColor={CHAT}>
@@ -60,6 +77,40 @@ export const register: Register = on => {
       )
     },
   )
+
+  on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
+    // An answer to an open block would hide the code as it streams in.
+    if (!e.props.isClosed || !(await read($, isOn))) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column" borderStyle="round" borderColor={CHAT}>
+        <Box>
+          <Text color={INK} backgroundColor={CHAT}>{` CodeBlock${e.props.language && ` · ${e.props.language}`} `}</Text>
+        </Box>
+        {await next(e)}
+      </Box>
+    )
+  })
+
+  // The permission prompt itself is the engine's: a border would go around our part alone.
+  on('ui.render', { component: 'Ask' }, async ($, e, next) => {
+    if (!(await read($, isOn))) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column">
+        <Text color={INK} backgroundColor={PROMPT}>{` Ask · ${e.props.tool} `}</Text>
+        {await next(e)}
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Placeholder' }, async ($, e, next) => {
+    if (!(await read($, isOn))) return next(e)
+
+    return next({ ...e, props: { ...e.props, text: `[Placeholder] ${e.props.text ?? 'your hint here'}` } })
+  })
 
   on(
     'ui.render',
@@ -80,7 +131,7 @@ export const register: Register = on => {
   )
 
   // One line each: the name goes beside what is there. The desktop app draws no border here.
-  on('ui.render', { component: ['PromptHint', 'SessionMode'] }, async ($, e, next) => {
+  on('ui.render', { component: ['PromptHint', 'SessionMode', 'StatusLine'] }, async ($, e, next) => {
     if (!(await read($, isOn))) return next(e)
     const { Box, Text } = $.ui.resolve(e)
 
@@ -97,10 +148,11 @@ export const register: Register = on => {
     if (e.props.hasSurvey || !(await read($, isOn))) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const owner = e.plugin ?? 'hitbox'
+    const isTerminal = e.surface === 'terminal'
 
     if (owner === 'hitbox') {
       return (
-        <Box gap={1} borderStyle="round" borderColor={PROMPT}>
+        <Box gap={1} {...(isTerminal ? {} : { borderStyle: 'round', borderColor: PROMPT })}>
           <Text size="caption" mono color={INK} backgroundColor={PROMPT}>{' AbovePrompt '}</Text>
           <Text size="caption" dimColor>your row here</Text>
         </Box>
@@ -110,6 +162,17 @@ export const register: Register = on => {
     const row = await next(e)
     // That mod has nothing to show now.
     if (row.type === 'engine') return row
+
+    if (isTerminal) {
+      return (
+        <Box flexDirection="column">
+          <Box>
+            <Text color={INK} backgroundColor={PROMPT}>{` AbovePrompt · ${owner} `}</Text>
+          </Box>
+          {row}
+        </Box>
+      )
+    }
 
     return (
       <Box flexDirection="column" gap="xs" borderStyle="round" borderColor={PROMPT}>
@@ -183,7 +246,7 @@ export const register: Register = on => {
             {GROUPS.map(group => (
               <Box flexDirection="column">
                 <Text weight="semibold">{group.title}</Text>
-                {group.parts.map(part => (
+                {group.parts.filter(part => !part.on || part.on.includes(e.surface)).map(part => (
                   <Box flexDirection="column" gap="xs" paddingTop="sm">
                     <Box>
                       <Text size="caption" mono color={INK} backgroundColor={group.color}>{` ${part.name} `}</Text>
@@ -194,8 +257,9 @@ export const register: Register = on => {
               </Box>
             ))}
             <Text size="footnote" dimColor>
-              Anything without an outline or a line here, such as the sidebar and the title bar, is out of a mod's reach.
-              Themes can still recolor it.
+              {e.surface === 'desktop'
+                ? "Anything without an outline or a line here, such as the sidebar and the title bar, is out of a mod's reach. Themes can still recolor it."
+                : "Anything without a name on it or a line here is out of a mod's reach."}
             </Text>
           </Box>
         ) : (
