@@ -10,6 +10,7 @@ Add this marketplace once, then install the plugins you want. Each one switches 
 | [tide-pool](#tide-pool) | A tide pool look, with water that follows your pointer | Desktop and mobile apps |
 | [glurp-glurp](#glurp-glurp) | A *Dungeon Crawler Carl* sticker easter egg | Desktop and mobile apps |
 | [shh](#shh) | Trims chatty code comments without touching the code | Anywhere |
+| [hitbox](#hitbox) | Outlines and names every part of the app a mod can change | Made for the desktop app |
 
 ## Install
 
@@ -109,6 +110,17 @@ It keeps the comments that explain why, along with license headers, TODOs and an
 Works with any language that has comments. Tested mostly on JavaScript and C#, so check the diff on anything else.
 
 If another skill already uses the name, type `/shh:shh`.
+
+## hitbox
+
+For people making mods. Type `/hitbox` and the parts of the app a mod can draw get a bright outline with their name on it, as in a game's hitbox view. The names are the ones you'd write in a `ui.render` hook. Type it again to turn them off.
+
+- **Colors:** pink is the conversation, blue is around the message box, and green is everywhere else.
+- **A pane** opens beside the chat with the full list, for the parts that aren't on screen or can't take an outline.
+- **Empty spots show too:** the row above the message box, and the gutter to its right when the window is wide enough.
+- **Some need a nudge:** type `/` to see the slash menu's marks, and right-click a message to see that menu's row and the name of what you clicked.
+- **Backdrop** is listed but not outlined, so your theme stays as it is.
+- It's made for the desktop app. The parts only a terminal draws, such as the status line, aren't covered.
 
 ## Feedback
 
