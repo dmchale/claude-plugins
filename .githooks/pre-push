@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Stops a push to main whose plugins don't pass tools/check.sh, or changed without a new version.
+# Stops a push to main whose plugins don't pass tools/check.sh, or changed without a new version,
+# or that has a commit crediting Claude as an author.
 # Checks the commit being pushed, not the files on disk.
 set -euo pipefail
 
@@ -9,6 +10,14 @@ while read -r _ sha remote_ref remote_sha; do
   dir=$(mktemp -d)
   trap 'rm -rf "$dir"' EXIT
   git archive "$sha" | tar -x -C "$dir"
+  # Every commit in the branch: a merge can bring back an old one.
+  for commit in $(git rev-list "$sha"); do
+    if ! git log -1 --format='%B%nAuthored-by: %an <%ae>%nCommitted-by: %cn <%ce>' "$commit" |
+      bash "$dir/tools/check-credit.sh"; then
+      echo "Push stopped at commit $(git log -1 --format='%h, %s' "$commit")" >&2
+      exit 1
+    fi
+  done
   if ! [[ "$remote_sha" =~ ^0+$ ]]; then # Not the first push.
     echo "Plugin versions, GitHub -> this push:"
     if ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
