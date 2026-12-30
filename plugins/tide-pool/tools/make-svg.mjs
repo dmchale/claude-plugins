@@ -1,4 +1,6 @@
 // Builds the tide pool SVG once, so the mod ships it as a constant string.
+// It has no animation of its own: the water shader moves it, and animating the
+// picture too costs frames.
 import { writeFileSync } from 'node:fs'
 
 const r = n => Math.round(n * 10) / 10
@@ -150,15 +152,6 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" pre
 .bub{stroke:#bfe6ff;opacity:0.35}
 .tint{fill:#1b6f78;opacity:0.12}
 }
-.caustics{animation:drift 36s ease-in-out infinite alternate}
-.sway{transform-box:fill-box;transform-origin:50% 100%;animation:sway 11s ease-in-out infinite alternate}
-.sway.b{animation-duration:13s;animation-delay:-4s}
-.sway.c{animation-duration:9s;animation-delay:-7s}
-.bub{animation:rise 16s linear infinite}
-.bub.b{animation-delay:-6s}.bub.c{animation-delay:-11s}
-@keyframes drift{from{transform:translate(0px,0px)}to{transform:translate(-46px,24px)}}
-@keyframes sway{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
-@keyframes rise{0%{transform:translateY(0px);opacity:0}15%{opacity:0.6}100%{transform:translateY(-220px);opacity:0}}
 </style>
 <rect width="1600" height="1000" fill="url(#floor)"/>
 <path class="ripple" d="${sandRipples}"/>
@@ -170,11 +163,11 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" pre
 <path class="rock2" d="M1640 -40L1446 -40C1466 22 1518 52 1570 62C1610 70 1630 92 1640 112Z"/>
 <path class="rock2" d="M-40 1040L304 1040C284 988 222 958 150 954C80 950 20 920 -40 898Z"/>
 ${pebbles}
-<g class="sway"><path class="kelp" stroke-width="16" d="M150 1040C140 900 176 820 160 700C150 620 170 560 165 500"/><path class="kelphi" d="M156 1000C150 900 178 820 164 712"/></g>
-<g class="sway b"><path class="kelp" stroke-width="12" d="M196 1040C206 920 180 840 200 740C215 660 195 610 205 560"/><path class="kelphi" d="M200 1000C208 920 186 846 204 752"/></g>
-<g class="sway c"><path class="kelp" stroke-width="10" d="M240 1040C230 950 256 880 245 800"/></g>
-<g class="sway b"><path class="kelp" stroke-width="14" d="M1420 1040C1430 920 1400 840 1415 740C1425 670 1405 620 1412 560"/><path class="kelphi" d="M1424 990C1430 910 1404 840 1418 752"/></g>
-<g class="sway c"><path class="kelp" stroke-width="10" d="M1466 1040C1456 940 1480 870 1470 780"/></g>
+<g><path class="kelp" stroke-width="16" d="M150 1040C140 900 176 820 160 700C150 620 170 560 165 500"/><path class="kelphi" d="M156 1000C150 900 178 820 164 712"/></g>
+<g><path class="kelp" stroke-width="12" d="M196 1040C206 920 180 840 200 740C215 660 195 610 205 560"/><path class="kelphi" d="M200 1000C208 920 186 846 204 752"/></g>
+<g><path class="kelp" stroke-width="10" d="M240 1040C230 950 256 880 245 800"/></g>
+<g><path class="kelp" stroke-width="14" d="M1420 1040C1430 920 1400 840 1415 740C1425 670 1405 620 1412 560"/><path class="kelphi" d="M1424 990C1430 910 1404 840 1418 752"/></g>
+<g><path class="kelp" stroke-width="10" d="M1466 1040C1456 940 1480 870 1470 780"/></g>
 <path class="star" d="${starfish(1322, 214, 50, 19, STAR_TURN)}"/>
 <g class="stardots">${starDots(1322, 214, 50, STAR_TURN)}</g>
 <path class="anem" d="${anemone(1520, 330, 22, 40)}"/>
@@ -182,8 +175,8 @@ ${pebbles}
 <path class="anem" d="${anemone(84, 360, 18, 32)}"/>
 <circle class="anemc" cx="84" cy="360" r="10"/>
 <circle class="bub" cx="176" cy="640" r="6"/>
-<circle class="bub b" cx="204" cy="700" r="4"/>
-<circle class="bub c" cx="1418" cy="610" r="5"/>
+<circle class="bub" cx="204" cy="700" r="4"/>
+<circle class="bub" cx="1418" cy="610" r="5"/>
 <rect width="1600" height="1000" fill="url(#sheen)"/>
 <rect class="tint" width="1600" height="1000"/>
 </svg>`

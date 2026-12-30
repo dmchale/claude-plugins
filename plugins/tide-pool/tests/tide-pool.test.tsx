@@ -76,6 +76,8 @@ test('the pool is drawn as water over a still picture, on desktop and phone', as
     // The engine hands the surface the file's path inside the mod.
     expect(shader?.props.module).toBe('hooks/water.ts')
     expect(String(svg?.props.source)).toContain('preserveAspectRatio="xMidYMid slice"')
+    // Animating the picture under the water costs frames.
+    expect(String(svg?.props.source)).not.toContain('animation')
     expect(String(svg?.props.alt)).toContain('tide pool')
     await ui.unmount()
   }
@@ -174,6 +176,61 @@ test('without its sound, the look says nothing of a speaker', async ($, on) => {
     return { value: DRAWN }
   })
 
-  const ran = await $.command.run({ command: 'tide-pool', args: '', ...TYPED })
+  const ran = await $.command.run({ command: 'tide-pool', args: 'on', ...TYPED })
   expect(ran.text).toBe('Tide pool is on.')
+})
+
+test('/tide-pool takes the usual words for on and off, and changes nothing for others', async ($, on) => {
+  const calls: string[] = []
+  on('theme.clear', () => {
+    calls.push('clear')
+
+    return { value: { isDrawn: false, reason: 'cleared' } }
+  })
+  on('theme.set', () => {
+    calls.push('set')
+
+    return { value: DRAWN }
+  })
+  const run = async (args: string) => {
+    calls.length = 0
+
+    return (await $.command.run({ command: 'tide-pool', args, ...TYPED })).text
+  }
+
+  for (const word of ['off', 'disable', 'stop', 'hide', ' OFF ']) {
+    expect(await run(word)).toContain('Tide pool is off')
+    expect(calls).toEqual(['clear'])
+  }
+  for (const word of ['on', 'enable', 'start', 'show']) {
+    expect(await run(word)).toContain('Tide pool is on')
+    expect(calls).toEqual(['clear', 'set'])
+  }
+  // On its own it flips: the pool is on here.
+  expect(await run('')).toContain('Tide pool is off')
+  expect(await run('')).toContain('Tide pool is on')
+  expect(await run('sideways')).toContain('Nothing changed')
+  expect(calls).toEqual([])
+})
+
+test('turned off, the pool stays off through a reload until it is turned on', async ($, on) => {
+  let sets = 0
+  on('command.register', () => ({ value: { command: 'tide-pool' } }))
+  on('theme.clear', () => ({ value: { isDrawn: false, reason: 'cleared' } }))
+  on('theme.set', () => {
+    sets += 1
+
+    return { value: DRAWN }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  // A reload runs session.start again.
+  const start = () => $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  await $.command.run({ command: 'tide-pool', args: 'off', ...TYPED })
+  await start()
+  expect(sets).toBe(0)
+
+  await $.command.run({ command: 'tide-pool', args: 'on', ...TYPED })
+  await start()
+  expect(sets).toBe(2)
 })

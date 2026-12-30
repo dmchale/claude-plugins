@@ -73,7 +73,8 @@ async function type($: Engine, from: string, text: string) {
   return box
 }
 
-const ANIMATION = 5_000 // longer than any intro, hold, outro and linger together
+const ANIMATION = 7_000 // longer than a whole play
+const TILTED = 5_000 // the tilt is over, and the scene without the sticker is up
 
 test('typing the phrase, in any case, sets the sticker as the backdrop', async ($, on) => {
   const { themes } = engine(on)
@@ -202,8 +203,8 @@ test('the backdrop is cleared once the animation has finished, and not before', 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   await type($, '', PHRASE)
-  // The shortest animation runs 2.1 seconds; the backdrop outlasts it, for an app that started late.
-  await clock.advance(3_000)
+  // The tilt ends by 4.6 seconds; the backdrop outlasts it, for the app to fade the sticker out.
+  await clock.advance(TILTED)
   expect(clears()).toBe(0)
 
   await clock.advance(ANIMATION)
@@ -261,7 +262,7 @@ test('with its animation taken out, the sticker still shows', async ($, on) => {
 
   const ui = await $.ui.mount(backdrop('desktop'))
   const svg = await ui.find({ type: 'Svg' })
-  expect(String((svg?.props as { source?: string } | undefined)?.source)).toContain('.glurp{opacity:1;')
+  expect(String((svg?.props as { source?: string } | undefined)?.source)).not.toContain('opacity')
   await ui.unmount()
 })
 
@@ -280,26 +281,22 @@ test("another mod's backdrop is left to the engine", async ($, on) => {
   await ui.unmount()
 })
 
-test('every intro and outro ends invisible, so nothing is cut off when the backdrop goes', async ($, on) => {
-  const { clock } = engine(on)
+test('it starts and ends at rest, then the scene is drawn without it for the app to fade in', async ($, on) => {
+  const { clock, clears } = engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await type($, '', PHRASE)
+  const ui = await $.ui.mount(backdrop('desktop'))
+  const source = async () => String((await ui.find({ type: 'Svg' }))?.props.source)
 
-  // The intro and outro are picked at random; sample plenty of them.
-  for (let i = 0; i < 24; i++) {
-    await type($, '', PHRASE)
-    const ui = await $.ui.mount(backdrop('desktop'))
-    const svg = await ui.find({ type: 'Svg' })
-    const source = String((svg?.props as { source?: string } | undefined)?.source)
+  // The app shows the scene at rest as it comes and as it goes: any other pose there would jump.
+  expect(await source()).toMatch(/@keyframes glurp-tilt\{0\.000%\{transform:rotate\(0deg\)\}/)
+  expect(await source()).toMatch(/100\.000%\{transform:rotate\(0deg\)\}\}/)
 
-    // The last stop of the fade, and of the animation's own end state.
-    expect(source).toMatch(/100\.000%\{opacity:0\}/)
-    // Waits invisible first: the animation starts at opacity 0.
-    expect(source).toMatch(/@keyframes glurp-fade\{0\.000%\{opacity:0\}/)
-    await ui.unmount()
-
-    await clock.advance(ANIMATION)
-    await promptBox($).change({ text: '', cursor: 0, origin: { kind: 'clear' } })
-  }
+  await clock.advance(TILTED)
+  expect(await source()).toContain('<svg')
+  expect(await source()).not.toContain('GLURP!')
+  expect(clears()).toBe(0)
+  await ui.unmount()
 })
 
 // --- Other plugins' themes come through a play untouched.
@@ -358,6 +355,10 @@ test("over another plugin's scene, the sticker is drawn into it and the theme is
     expect(await source()).toContain('class="sand"')
     expect(await source()).toContain('GLURP!')
 
+    await clock.advance(TILTED)
+    expect(await source()).toContain('class="sand"')
+    expect(await source()).not.toContain('GLURP!')
+
     await clock.advance(ANIMATION)
     expect(await source()).toContain('class="sand"')
     expect(await source()).not.toContain('GLURP!')
@@ -398,6 +399,12 @@ test('beneath the scene its owner draws, it answers with the sticker alone, and 
     const source = String((await ui.find({ type: 'Svg' }))?.props.source)
     expect(source).toContain('GLURP!')
     expect(source).toContain('viewBox=')
+
+    // An empty Svg, so the owner keeps its scene still while the sticker fades out.
+    await clock.advance(TILTED)
+    const leaving = String((await ui.find({ type: 'Svg' }))?.props.source)
+    expect(leaving).toContain('viewBox=')
+    expect(leaving).not.toContain('GLURP!')
 
     await clock.advance(ANIMATION)
     expect(await ui.find({ type: 'Svg' })).toBeUndefined()

@@ -182,7 +182,9 @@ const wake: Buffer = buffer({ scale: 0.35, float: 16 }, p => {
   return vec4(height, 0, 0, 1)
 })
 
-const water = picture(p => {
+// Drawn below the display's own sharpness: most of it is seen
+// through frosted glass, and any sharper, a weak GPU cannot play it at all.
+const water: Buffer = buffer({ scale: 0.7 }, p => {
   const t = time * (1 - still)
 
   // Less of everything over the message box, where the person is typing.
@@ -237,4 +239,6 @@ const water = picture(p => {
   return vec4(lit, base.a)
 })
 
-export default shader({ fps: 30, passes: [trail, touch, light, wake, water] })
+const surface = picture(p => water.sample(p.uv))
+
+export default shader({ fps: 30, passes: [trail, touch, light, wake, water, surface] })
