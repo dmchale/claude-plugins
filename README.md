@@ -49,9 +49,9 @@ Then restart Claude Code. To get updates automatically, run `/plugin`, open the 
 
 A row above the prompt that shows what's playing on Spotify.
 
-![A mock-up of the Now Playing row above the prompt box in the Claude desktop app: the Spotify logo, If I Had $1,000,000 by Barenaked Ladies, 1:12 of 4:26, with heart, previous, pause, next and refresh buttons on the right](plugins/now-playing/docs/mockup-desktop.png)
+![The Now Playing row above the message box in the Claude desktop app: the Spotify logo, Dance To It by Tut Tut Child, 1:08 of 4:10, with heart, previous, pause, next and refresh buttons on the right](plugins/now-playing/docs/screenshot-desktop.png)
 
-![The Now Playing row above the prompt in a terminal: If I Had $1,000,000 by Barenaked Ladies, 4:26, with Open in Spotify and a heart on the right](plugins/now-playing/docs/screenshot-terminal.png)
+![The Now Playing row above the prompt in a terminal: Dance To It by Tut Tut Child, 0:18 of 4:10, with the same buttons on the right](plugins/now-playing/docs/screenshot-terminal.png)
 
 - **Needs the Spotify connector**, added and signed in: Settings → Connectors at claude.ai or in the desktop app.
 - **Previous, play/pause and next** control Spotify on whichever device is playing. Previous starts the song over, or goes to the one before in a song's first 4 seconds. A paused song keeps its row, so you can start it again from there. Spotify may take a second or two to follow, and may refuse on some accounts or devices; a message then says why.
