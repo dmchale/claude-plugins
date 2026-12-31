@@ -21,6 +21,8 @@ declare module 'claude-code' {
       theme: string
       /** The theme's scenery is drawn behind the orbs. */
       hasScenery: boolean
+      /** The liquid moves, on an app that plays shaders. */
+      hasMotion: boolean
       /** Behind `gauges` and the true size at times: a new picture waits until no question is open. */
       picture: Picture
     }

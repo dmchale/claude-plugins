@@ -132,7 +132,7 @@ test('turned off, it stays off in a new session', async ($, on) => {
 })
 async function drawn($: Mounts) {
   const ui = await $.ui.mount(BACKDROP)
-  const { values } = (await ui.find({ type: 'Shader' }))?.props as { values: { pane: number; box: number; health: number; mana: number } }
+  const { values } = (await ui.find({ type: 'Shader' }))?.props as { values: { pane: number; box: number; health: number; mana: number; motion: number } }
   const source = String((await ui.find({ type: 'Svg' }))?.props.source)
   await ui.unmount()
   const x = (dock: string) => Number(new RegExp(`id="${dock}-dock" x="([\\d.]+)" width="([\\d.]+)"`).exec(source)?.[1])
@@ -333,4 +333,23 @@ test('a permission prompt holds the picture too, until it is answered', async ($
   await $.session.state({ status: 'busy' })
   await clock.advance(1000)
   expect((await drawn($)).pane).toBeLessThan(before.pane)
+})
+
+test('/hud animation and /hud anim both switch the motion, with no new picture', async ($, on) => {
+  engine(on, usage(28, 42, 36))
+  await start($)
+  const before = await drawn($)
+  expect(before.motion).toBe(1)
+  await $.command.run({ command: 'hud', args: 'animation', ...TYPED })
+  const still = await drawn($)
+  expect(still.motion).toBe(0)
+  expect(still.source).toBe(before.source)
+  await $.command.run({ command: 'hud', args: 'anim', ...TYPED })
+  expect((await drawn($)).motion).toBe(1)
+})
+
+test('motion turned off stays off in a new session', async ($, on) => {
+  engine(on, usage(28, 42, 36), { isStill: true })
+  await start($)
+  expect((await drawn($)).motion).toBe(0)
 })

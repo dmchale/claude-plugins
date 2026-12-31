@@ -8,8 +8,9 @@ import {
 import type { Buffer, vec2 as Vec2, vec4 as Vec4 } from 'claude-code/shader'
 
 // `pane` and `box`: the widths the picture was laid out for, in points. They only change along with it.
-// `health` and `mana`: percent left, below zero while unknown. These change while it plays.
-const now = values({ pane: [0, 8184], box: [0, 1023], health: [-5, 100], mana: [-5, 100] })
+// `health` and `mana`: percent left, below zero while unknown. `motion`: 1 for moving liquid, else 0.
+// These change while it plays.
+const now = values({ pane: [0, 8184], box: [0, 1023], health: [-5, 100], mana: [-5, 100], motion: [0, 1] })
 
 // The numbers down to the next rule are the ones in themes/reliquary.ts, and have to stay the same.
 const MASK_SCALE = 1.6
@@ -114,10 +115,12 @@ function orb(u: number, v: number, isMana: number): Vec4 {
   )
 
   // The liquid: a slow swell, and a slosh from side to side for a while after the level moves.
-  const t = time + isMana * 40
+  // Held still, nothing changes from one frame to the next, and the app soon all but stops drawing them.
+  const isMoving = step(0.5, now.motion)
+  const t = time * isMoving + 6 + isMana * 40
   const brim = left >= 99.9 ? -70 : 66 - 1.32 * left
-  const slosh = stir * 7 * (u / 66) * sin(t * 3.6)
-  const swell = (1.7 + 1.6 * stir) * sin(u * 0.055 + t * 1.15) + 0.8 * sin(u * 0.125 - t * 1.7)
+  const slosh = isMoving * stir * 7 * (u / 66) * sin(t * 3.6)
+  const swell = (1.7 + 1.6 * stir * isMoving) * sin(u * 0.055 + t * 1.15) + 0.8 * sin(u * 0.125 - t * 1.7)
   const swellBehind = 1.9 * sin(u * 0.06 - t * 0.9 + 2) + 0.7 * sin(u * 0.14 + t * 1.3)
   const under = v - (brim + slosh + swell)
   const underBack = v - (brim - 2.6 + slosh * 0.6 + swellBehind)
@@ -157,7 +160,7 @@ function orb(u: number, v: number, isMana: number): Vec4 {
   let shown = clamp((66 - r) / fine + 0.5, 0, 1) * (1 - clamp((mark(isMana).z * 255 - 16) / 24, 0, 1))
   let over = mix(vec3(0, 0, 0), c, shown)
   // Low health rings the glass, breathing slowly.
-  const alarm = isLow * clamp((1.5 - abs(r - 68)) / fine + 0.5, 0, 1) * (0.8 - 0.2 * cos(t * 1.8))
+  const alarm = isLow * clamp((1.5 - abs(r - 68)) / fine + 0.5, 0, 1) * (0.8 - 0.2 * cos(t * 1.8) * isMoving)
   over = mix(over, vec3(1, 0.4, 0.2), alarm)
   shown = mix(shown, 1, alarm)
 

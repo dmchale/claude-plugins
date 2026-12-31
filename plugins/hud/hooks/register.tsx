@@ -25,10 +25,12 @@ const theme = atom({ plugin: 'hud', key: 'theme' } as const, FIRST)
 const OFF_KEY = 'isOff'
 const THEME_KEY = 'theme'
 const PLAIN_KEY = 'isPlain'
+const STILL_KEY = 'isStill'
 
 const MINUTE = 60_000
 
 const hasScenery = atom({ plugin: 'hud', key: 'hasScenery' } as const, true)
+const hasMotion = atom({ plugin: 'hud', key: 'hasMotion' } as const, true)
 // Ours is the theme that stands: nobody has replaced or cleared it since.
 let isUp = false
 
@@ -165,12 +167,13 @@ export const register: Register = on => {
     await $.command.register({
       name: 'hud',
       description: 'Turn the game HUD on or off, or pick its theme',
-      argumentHint: '[on|off|bg|themes|<theme>]',
+      argumentHint: '[on|off|bg|animation|themes|<theme>]',
     })
     const started = await next(e)
     const kept = await $.store.get(THEME_KEY)
     if (typeof kept === 'string' && has(kept)) await update($, theme, () => kept)
     if ((await $.store.get(PLAIN_KEY)) === true) await update($, hasScenery, () => false)
+    if ((await $.store.get(STILL_KEY)) === true) await update($, hasMotion, () => false)
     await findWindow($)
     await measure($, await $.session.usage())
     // Between replies, the clock alone can refill a limit.
@@ -260,6 +263,12 @@ export const register: Register = on => {
       await $.store.set(PLAIN_KEY, !isOn)
       return { text: `The theme's background is ${isOn ? 'on' : 'off'}. /hud bg turns it back ${isOn ? 'off' : 'on'}.` }
     }
+    if (typed === 'animation' || typed === 'anim') {
+      const isOn = !(await read($, hasMotion))
+      await update($, hasMotion, () => isOn)
+      await $.store.set(STILL_KEY, !isOn)
+      return { text: `The liquid ${isOn ? 'moves' : 'stands still, which uses less power'}. /hud animation ${isOn ? 'stops it' : 'moves it again'}.` }
+    }
     if (typed === 'themes') {
       return { text: `HUD themes: ${names}. You have ${await read($, theme)}. Switch with /hud <theme>.` }
     }
@@ -271,7 +280,7 @@ export const register: Register = on => {
       return { text: 'The HUD is off, in new sessions too. /hud brings it back.' }
     }
     if (arg !== 'on' && !has(arg)) {
-      return { text: `Nothing changed: /hud knows on, off, bg (or background), themes, and these themes: ${names}.` }
+      return { text: `Nothing changed: /hud knows on, off, bg (or background), animation (or anim), themes, and these themes: ${names}.` }
     }
     if (arg !== 'on') {
       await update($, theme, () => arg)
@@ -305,7 +314,13 @@ export const register: Register = on => {
     const scenery = await read($, hasScenery)
     if (e.surface === 'mobile') return <Svg source={draw(live, undefined, scenery)} alt={describe(live)} isInteractive />
     const room = roomOf(size.pane, size.beside)
-    const values = { pane: Math.min(8184, room?.pane ?? 0), box: room?.box ?? 0, health: live.health ?? -5, mana: live.mana ?? -5 }
+    const values = {
+      pane: Math.min(8184, room?.pane ?? 0),
+      box: room?.box ?? 0,
+      health: live.health ?? -5,
+      mana: live.mana ?? -5,
+      motion: (await read($, hasMotion)) ? 1 : 0,
+    }
     return (
       <Shader module="./fit.ts" values={values}>
         <Svg source={room ? draw(left, room, scenery) : EMPTY} alt={describe(left)} isInteractive />

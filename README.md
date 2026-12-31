@@ -147,9 +147,9 @@ Your limits as a game HUD, drawn behind the conversation. It comes with one them
 
 - **The red orb** is what's left of your 5-hour limit, and it turns a brighter red at 20% or less. **The blue orb** is what's left of the context window, and refills when the conversation is compacted. **The seven flasks** are what's left of your week, and empty from left to right.
 - **It counts down.** The app's own context bar shows what you've used, so the two add up to 100%. A figure Claude Code doesn't have yet shows as `--`.
-- **The liquid moves** (desktop app). It rolls and bubbles slowly, and drains to each new level with a slosh. With Reduce Motion on, the orbs stand still.
+- **The liquid moves** (desktop app). It rolls and bubbles slowly, and drains to each new level with a slosh. `/hud animation` (or `/hud anim`) stops it, which saves power, and starts it again. With Reduce Motion on, it always stands still.
 - **It fits around the chat** (desktop app). Open a sidebar and the orbs resize to the room beside the message box, a second or two later. When they get small, the captions go and the numbers stay. While Claude is asking you something, they keep their old place until you answer.
-- `/hud` turns it off and on, and `/hud bg` (or `/hud background`) hides or shows the scenery and leaves the orbs. Both are remembered in new sessions. `/hud themes` lists the themes.
+- `/hud` turns it off and on, and `/hud bg` (or `/hud background`) hides or shows the scenery and leaves the orbs. These and `/hud animation` are remembered in new sessions. `/hud themes` lists the themes.
 - **It replaces your theme** while it's on, colors included, and it's always dark. So it and tide-pool can't both show: the last one you turn on wins.
 
 The terminal and editors draw no backdrop, so there it does nothing.
