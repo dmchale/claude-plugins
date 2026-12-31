@@ -132,7 +132,7 @@ test('turned off, it stays off in a new session', async ($, on) => {
 })
 async function drawn($: Mounts) {
   const ui = await $.ui.mount(BACKDROP)
-  const { values } = (await ui.find({ type: 'Shader' }))?.props as { values: { pane: number; box: number; health: number; mana: number; motion: number } }
+  const { values } = (await ui.find({ type: 'Shader' }))?.props as { values: { pane: number; box: number; health: number; mana: number; motion: number; look: number } }
   const source = String((await ui.find({ type: 'Svg' }))?.props.source)
   await ui.unmount()
   const x = (dock: string) => Number(new RegExp(`id="${dock}-dock" x="([\\d.]+)" width="([\\d.]+)"`).exec(source)?.[1])
@@ -346,6 +346,32 @@ test('/hud animation and /hud anim both switch the motion, with no new picture',
   expect(still.source).toBe(before.source)
   await $.command.run({ command: 'hud', args: 'anim', ...TYPED })
   expect((await drawn($)).motion).toBe(1)
+})
+
+test('/hud neon-coast switches the picture, its colors and the shader', async ($, on) => {
+  engine(on, usage(85, 42, 50))
+  await start($)
+  const before = await drawn($)
+  expect(before.look).toBe(0)
+  await $.command.run({ command: 'hud', args: 'neon-coast', ...TYPED })
+  const { source, look, health, mana, width } = await drawn($)
+  expect(look).toBe(1)
+  expect(lastSet?.colors?.label).toBe('Neon Coast')
+  expect(source).toContain('id="star-full"')
+  expect(source).toContain('fill="url(#siren)"')
+  expect(source).toContain('>15%<')
+  expect(source).toContain('WEEKLY 50%')
+  expect(source).not.toMatch(/\{|undefined|NaN/)
+  expect(source.length).toBeLessThan(131_072)
+  // The orbs stand where Reliquary's do, as the shader expects.
+  expect([health, mana, width]).toEqual([before.health, before.mana, before.width])
+})
+
+test('the theme picked last is up in a new session', async ($, on) => {
+  engine(on, NOTHING, { theme: 'neon-coast' })
+  await start($)
+  expect(lastSet?.colors?.label).toBe('Neon Coast')
+  expect((await drawn($)).look).toBe(1)
 })
 
 test('motion turned off stays off in a new session', async ($, on) => {

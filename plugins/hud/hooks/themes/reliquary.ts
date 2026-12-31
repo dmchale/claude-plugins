@@ -1,5 +1,7 @@
-import type { Gauges, Left, Room } from '../../types'
+import type { Gauges, Room } from '../../types'
 import { makeColors } from '../make-colors.js'
+import { drawHud } from './frame'
+import type { Look } from './frame'
 
 /** Charcoal, bone and brass. The scene is dark, so there is no light half. */
 export const { theme: reliquaryColors } = makeColors({
@@ -22,105 +24,6 @@ export const { theme: reliquaryColors } = makeColors({
   },
 })
 
-/** How far the liquid sits below the brim; the wave needs a little more room at both ends. */
-function drop(left: Left): number {
-  if (left === null || left <= 0) return 136
-  return left >= 100 ? -4 : Math.round(132 * (100 - left)) / 100
-}
-
-const text = (left: Left) => (left === null ? '--' : `${Math.round(left)}%`)
-
-const GROUND = '#0e0d10'
-const SIZE = 'width="100%" height="100%"'
-
-/** The chapel at the pane's two edges, faded out before it reaches the message box. */
-function chapel(pane: number, gap: number): string {
-  const side = `<svg width="${gap + 40}" height="100%"><svg width="8000" height="100%" viewBox="0 0 212 420" preserveAspectRatio="xMinYMax meet"><use href="#chapel"/></svg><rect ${SIZE} fill="url(#veil)"/></svg>`
-  return `<g id="background">${side}<g transform="translate(${pane} 0) scale(-1 1)">${side}</g></g>`
-}
-
-/** One of the drawing's named parts. */
-function part(name: string): string {
-  const from = DEFS.indexOf(`<g id="${name}">`)
-  let depth = 0
-  for (const tag of DEFS.slice(from).matchAll(/<g\b|<\/g>/g)) {
-    depth += tag[0] === '</g>' ? -1 : 1
-    if (depth === 0) return DEFS.slice(from, from + tag.index + 4).replace(` id="${name}"`, '')
-  }
-  return ''
-}
-
-/**
- * Shapes for the shader to read, hardly told from the ground and behind the conversation: what lies over
- * each orb's glass, its shine, and the glyphs of the figures. The shader paints them out. Blue is the
- * shape; red is a second one, or a glyph's outline. fit.ts holds the same places and sizes.
- */
-function stencil(pane: number, isNamed: boolean, isLow: boolean): string {
-  const BLUE = '#0e0d28'
-  const RED = '#260d10'
-  const flat = (art: string) => art.replace(/(fill|stroke)="(?!none)[^"]*"/g, `$1="${BLUE}"`)
-  const caption = (name: string) =>
-    isNamed ? `<text y="29" font-size="12" letter-spacing="1.2" fill="${BLUE}" stroke="${BLUE}" stroke-width="2.2" text-anchor="middle" font-family="Georgia,serif">${name}</text>` : ''
-  const cell = (index: number, art: string) =>
-    `<g transform="translate(${(index - 1) * 140} 0)"><g clip-path="url(#health-clip)">${art}</g></g>`
-  const over = [
-    flat(part('claw') + part('hood')) + caption('5 HOUR') + (isLow ? `<path d="M-11 65L0 47L11 65Z" fill="${BLUE}" stroke="${BLUE}" stroke-width="2"/>` : ''),
-    `<g transform="scale(-1 1)">${flat(part('claw') + part('horn'))}</g>${caption('CONTEXT')}`,
-    `<path d="M-53 -27Q-32 -69 14 -57Q-3 -56 -13 -44Q-38 -43 -53 -27" fill="${BLUE}"/><path d="M-38 43Q0 75 39 42M31 -49Q47 -40 52 -24" fill="none" stroke="${RED}" stroke-width="1.7"/>`,
-  ]
-  const glyphs = [...'0123456789%-'].map((glyph, index) => `<text x="${(index - 5.5) * 36}">${glyph}</text>`).join('')
-  return `<svg id="stencils" x="${pane / 2}" y="100%" overflow="visible"><g transform="translate(0 -242) scale(1.6)">${over.map((art, index) => cell(index, art)).join('')}</g><g transform="translate(0 -76) scale(1.5)" font-family="Georgia,serif" font-size="34" font-weight="bold" text-anchor="middle" paint-order="stroke" stroke="${RED}" stroke-width="2.2" fill="#260d28">${glyphs}</g></svg>`
-}
-
-/** A gothic chapel by candlelight. With no `room`, as on a phone, the orbs take the window's corners. */
-export function reliquary({ health, mana, weekly }: Gauges, room?: Room, hasScenery = true): string {
-  const isLow = health !== null && health <= 20
-  const pane = room?.pane ?? 0
-  const gap = room ? Math.max(0, (pane - room.box) / 2) : 0
-  // An orb fills the gap beside the message box, up to a size.
-  const dock = Math.round(Math.max(1, Math.min(360, gap - 20)))
-  const dockX = Math.round((gap - dock) / 2)
-  // On a small orb, as on any phone, the captions would be too small to read, so the figures stand alone.
-  const isNamed = room !== undefined && dock >= 240
-  const values: Record<string, string | number> = {
-    'health-y': drop(health),
-    'health-text': text(health),
-    'health-fill': isLow ? 'warning' : 'blood',
-    'health-low': isLow ? 1 : 0,
-    'mana-y': drop(mana),
-    'mana-text': text(mana),
-    'weekly-text': `${isNamed ? 'WEEKLY ' : ''}${text(weekly)}`,
-    'health-name': isNamed ? '5 HOUR' : '',
-    'mana-name': isNamed ? 'CONTEXT' : '',
-    'value-y': isNamed ? 9 : 12,
-    'weekly-size': isNamed ? 13 : 18,
-    // In the crook between the last flask and the wing.
-    'weekly-x': isNamed ? 77 : 73,
-    'weekly-y': isNamed ? -129 : -121,
-    'dock': room ? dock : '24%',
-    'health-x': room ? dockX : '0%',
-    'mana-x': room ? pane - dockX - dock : '76%',
-    // From the middle of one orb to the middle of the other.
-    'bar-x': room ? dockX + 0.53 * dock : '12.72%',
-    'bar-width': room ? pane - 2 * (dockX + 0.53 * dock) : '74.56%',
-    'bar-y': room ? 22 : 0,
-  }
-  // They empty from the left, toward the figure.
-  for (let vial = 0; vial < 7; vial++) {
-    const full = Math.min(1, Math.max(0, (7 * (weekly ?? 0)) / 100 - (6 - vial)))
-    values[`vial-${vial}`] = Math.round((9 - 17 * full) * 100) / 100
-  }
-  const art = `${BAR}${HEALTH}${MANA}`
-  const stencils = room ? stencil(pane, isNamed, isLow) : ''
-  // The pane is taken to end at the window's right edge; the shader sees to it where it doesn't.
-  const placed = room
-    ? `<svg x="100%" ${SIZE} overflow="visible"><g transform="translate(${-pane} 0)"><svg width="${pane}" height="100%" overflow="visible">${hasScenery ? chapel(pane, gap) : ''}${stencils}${art}</svg></g></svg>`
-    : art
-  const source = `<svg xmlns="http://www.w3.org/2000/svg" ${SIZE} pointer-events="none" stroke-linejoin="round">${DEFS}<rect ${SIZE} fill="${GROUND}"/>${placed}</svg>`
-  return source.replace(/\{([a-z]+(?:-[a-z0-9]+)?)\}/g, (_, name: string) => String(values[name]))
-}
-
-// Pure vector, as a backdrop must be. Each {name} is filled in above.
 const DEFS = `<defs><linearGradient id="veil"><stop offset="0" stop-color="#0e0d10" stop-opacity=".08"/><stop offset=".4" stop-color="#0e0d10" stop-opacity=".16"/><stop offset=".97" stop-color="#0e0d10"/></linearGradient>
 <linearGradient id="brass" x2=".32" y2="1"><stop offset="0" stop-color="#4f311e"/><stop offset="0.14" stop-color="#fce6a4"/><stop offset="0.29" stop-color="#956035"/><stop offset="0.43" stop-color="#422619"/><stop offset="0.57" stop-color="#b38146"/><stop offset="0.71" stop-color="#fce3a1"/><stop offset="0.86" stop-color="#865128"/><stop offset="1" stop-color="#321d17"/></linearGradient>
 <linearGradient id="edge" x2="0" y2="1"><stop offset="0" stop-color="#ffefbd"/><stop offset="0.25" stop-color="#b58141"/><stop offset="0.5" stop-color="#53321e"/><stop offset="0.75" stop-color="#996033"/><stop offset="1" stop-color="#fde6a4"/></linearGradient>
@@ -145,3 +48,31 @@ const BAR = `<svg y="100%" width="100%" height="100%" overflow="visible"><g id="
 const HEALTH = `<svg id="health-dock" x="{health-x}" width="{dock}" height="100%" viewBox="0 0 200 245" preserveAspectRatio="xMinYMax meet"><g transform="translate(106 149)"><g id="health-frame"><use href="#wing" transform="translate(0 0)" /><use href="#rim" transform="translate(0 0)" /></g><g id="health-liquid" clip-path="url(#health-clip)"><g clip-path="url(#health-surface)"><path d="M-66 -66H66V66H-66Z" fill="url(#{health-fill})" stroke="none" stroke-width="0" id="health-fill"/><circle cx="35.1" cy="35.29" r="1.41" fill="#fff9d0" opacity="0.49"/><circle cx="4.55" cy="11.19" r="0.97" fill="#fff9d0" opacity="0.18"/><circle cx="55.95" cy="35.87" r="0.54" fill="#fff9d0" opacity="0.47"/><circle cx="60.31" cy="13.89" r="0.25" fill="#fff9d0" opacity="0.48"/><circle cx="56.59" cy="35.61" r="0.79" fill="#fff9d0" opacity="0.37"/><circle cx="60.27" cy="32.25" r="0.68" fill="#fff9d0" opacity="0.13"/><circle cx="14.65" cy="-24.56" r="1.03" fill="#fff9d0" opacity="0.42"/><circle cx="6.79" cy="29.71" r="1.71" fill="#fff9d0" opacity="0.37"/><circle cx="30.87" cy="29.46" r="1.59" fill="#fff9d0" opacity="0.58"/><circle cx="-57.59" cy="38.56" r="0.31" fill="#fff9d0" opacity="0.31"/><circle cx="-53.12" cy="43.63" r="1.69" fill="#fff9d0" opacity="0.56"/><circle cx="-35.94" cy="32.47" r="1.71" fill="#fff9d0" opacity="0.36"/><circle cx="12.5" cy="-47.32" r="0.88" fill="#fff9d0" opacity="0.28"/><circle cx="-37.79" cy="36.95" r="1.43" fill="#fff9d0" opacity="0.23"/><circle cx="-40.66" cy="-46.06" r="0.92" fill="#fff9d0" opacity="0.17"/><circle cx="-22.83" cy="20.85" r="1.24" fill="#fff9d0" opacity="0.24"/><circle cx="7.04" cy="-60.27" r="0.37" fill="#fff9d0" opacity="0.14"/><circle cx="-41.8" cy="16.43" r="1.15" fill="#fff9d0" opacity="0.51"/><circle cx="7.48" cy="-58.73" r="0.83" fill="#fff9d0" opacity="0.53"/><circle cx="-3.99" cy="-33.97" r="1.5" fill="#fff9d0" opacity="0.3"/><circle cx="27.7" cy="-10.98" r="1.48" fill="#fff9d0" opacity="0.34"/><circle cx="-38.57" cy="-32.12" r="1.7" fill="#fff9d0" opacity="0.47"/></g><g id="health-wave" transform="translate(0 {health-y})"><path d="M-70 -66Q-49 -70 -23 -66T25 -66T70 -66" fill="none" stroke="#ffb093" stroke-width="1.6" /><path d="M-60 -63Q-43 -67 -30 -64M8 -61Q20 -61 38 -65" fill="none" stroke="#fff7db" stroke-width="0.7" /></g></g><g id="health-glass"><circle cx="0" cy="0" r="66" fill="url(#glass)" /><path d="M-53 -27Q-32 -69 14 -57Q-3 -56 -13 -44Q-38 -43 -53 -27" fill="url(#shine)" stroke="none" stroke-width="1" /><path d="M-38 43Q0 75 39 42M31 -49Q47 -40 52 -24" fill="none" stroke="#fff1d1" stroke-width="1.7" opacity=".56"/><use href="#claw" transform="translate(0 0)" /></g><use href="#hood" transform="translate(0 0)" /><g fill="#fff4d9" stroke="#10080c" stroke-width="2.2" paint-order="stroke" text-anchor="middle" font-family="Georgia,serif"><text id="health-value" y="{value-y}" font-size="34" font-weight="bold">{health-text}</text><text y="29" font-size="12" letter-spacing="1.2">{health-name}</text></g><g id="low-health" opacity="{health-low}"><circle cx="0" cy="0" r="68" fill="none" stroke="#ff6633" stroke-width="3"/><path d="M-11 65L0 47L11 65Z" fill="#ffce76" stroke="#09080c" stroke-width="2" /><path d="M0 53V59M0 61V63" fill="none" stroke="#09080c" stroke-width="2" /></g></g></svg>`
 
 const MANA = `<svg id="mana-dock" x="{mana-x}" width="{dock}" height="100%" viewBox="0 0 200 245" preserveAspectRatio="xMaxYMax meet"><g transform="translate(94 149)"><g id="mana-frame"><use href="#wing" transform="scale(-1 1)" /><use href="#rim" transform="translate(0 0)" /></g><g id="mana-liquid" clip-path="url(#mana-clip)"><g clip-path="url(#mana-surface)"><path d="M-66 -66H66V66H-66Z" fill="url(#aether)" stroke="none" stroke-width="0" id="mana-fill"/><circle cx="15.36" cy="-53.57" r="1.59" fill="#fff9d0" opacity="0.27"/><circle cx="-9.04" cy="-12.09" r="0.33" fill="#fff9d0" opacity="0.16"/><circle cx="-34.7" cy="-33.74" r="0.37" fill="#fff9d0" opacity="0.38"/><circle cx="-51.2" cy="46.46" r="0.32" fill="#fff9d0" opacity="0.2"/><circle cx="-34.48" cy="25.06" r="0.95" fill="#fff9d0" opacity="0.22"/><circle cx="46.39" cy="22.35" r="0.33" fill="#fff9d0" opacity="0.23"/><circle cx="4.89" cy="-41.52" r="1.65" fill="#fff9d0" opacity="0.36"/><circle cx="-27.62" cy="28.18" r="0.87" fill="#fff9d0" opacity="0.27"/><circle cx="-40.92" cy="-59.1" r="1.32" fill="#fff9d0" opacity="0.43"/><circle cx="56.32" cy="19.28" r="0.66" fill="#fff9d0" opacity="0.34"/><circle cx="-38.78" cy="-17.35" r="1.45" fill="#fff9d0" opacity="0.19"/><circle cx="-52.92" cy="2.23" r="0.46" fill="#fff9d0" opacity="0.43"/><circle cx="46.59" cy="18.28" r="0.91" fill="#fff9d0" opacity="0.52"/><circle cx="-43.26" cy="-6.74" r="0.62" fill="#fff9d0" opacity="0.26"/><circle cx="16.39" cy="0.93" r="0.49" fill="#fff9d0" opacity="0.45"/><circle cx="44.76" cy="-37.39" r="0.55" fill="#fff9d0" opacity="0.57"/><circle cx="56.79" cy="27.07" r="0.7" fill="#fff9d0" opacity="0.16"/><circle cx="-18.31" cy="9.09" r="1.48" fill="#fff9d0" opacity="0.28"/><circle cx="-58.77" cy="18.17" r="0.38" fill="#fff9d0" opacity="0.19"/><circle cx="58.85" cy="-18.01" r="0.91" fill="#fff9d0" opacity="0.17"/><circle cx="-54.66" cy="30.38" r="0.7" fill="#fff9d0" opacity="0.21"/><circle cx="-30.47" cy="-11.18" r="1.12" fill="#fff9d0" opacity="0.57"/></g><g id="mana-wave" transform="translate(0 {mana-y})"><path d="M-70 -66Q-49 -70 -23 -66T25 -66T70 -66" fill="none" stroke="#a5f8ff" stroke-width="1.6" /><path d="M-60 -63Q-43 -67 -30 -64M8 -61Q20 -61 38 -65" fill="none" stroke="#fff7db" stroke-width="0.7" /></g></g><g id="mana-glass"><circle cx="0" cy="0" r="66" fill="url(#glass)" /><path d="M-53 -27Q-32 -69 14 -57Q-3 -56 -13 -44Q-38 -43 -53 -27" fill="url(#shine)" stroke="none" stroke-width="1" /><path d="M-38 43Q0 75 39 42M31 -49Q47 -40 52 -24" fill="none" stroke="#fff1d1" stroke-width="1.7" opacity=".56"/><use href="#claw" transform="scale(-1 1)" /></g><g id="weekly-empty"><use href="#flask" transform="translate(-75.24 -70.34) rotate(-46.93)" /><use href="#flask" transform="translate(-58.67 -84.66) rotate(-34.72)" /><use href="#flask" transform="translate(-39.45 -95.15) rotate(-22.52)" /><use href="#flask" transform="translate(-18.44 -101.34) rotate(-10.31)" /><use href="#flask" transform="translate(3.4 -102.94) rotate(1.89)" /><use href="#flask" transform="translate(25.08 -99.9) rotate(14.09)" /><use href="#flask" transform="translate(45.63 -92.34) rotate(26.3)" /></g><g id="weekly-full"><g transform="translate(-75.24 -70.34) rotate(-46.93)" clip-path="url(#dose-0)"><use href="#amber" transform="translate(0 0)" /></g><g transform="translate(-58.67 -84.66) rotate(-34.72)" clip-path="url(#dose-1)"><use href="#amber" transform="translate(0 0)" /></g><g transform="translate(-39.45 -95.15) rotate(-22.52)" clip-path="url(#dose-2)"><use href="#amber" transform="translate(0 0)" /></g><g transform="translate(-18.44 -101.34) rotate(-10.31)" clip-path="url(#dose-3)"><use href="#amber" transform="translate(0 0)" /></g><g transform="translate(3.4 -102.94) rotate(1.89)" clip-path="url(#dose-4)"><use href="#amber" transform="translate(0 0)" /></g><g transform="translate(25.08 -99.9) rotate(14.09)" clip-path="url(#dose-5)"><use href="#amber" transform="translate(0 0)" /></g><g transform="translate(45.63 -92.34) rotate(26.3)" clip-path="url(#dose-6)"><use href="#amber" transform="translate(0 0)" /></g></g><path d="M-6 2Q-6 -2 -3 -3" fill="none" stroke="#fff8db" stroke-width="1.6" transform="translate(-75.24 -70.34) rotate(-46.93)"/><path d="M-6 2Q-6 -2 -3 -3" fill="none" stroke="#fff8db" stroke-width="1.6" transform="translate(-58.67 -84.66) rotate(-34.72)"/><path d="M-6 2Q-6 -2 -3 -3" fill="none" stroke="#fff8db" stroke-width="1.6" transform="translate(-39.45 -95.15) rotate(-22.52)"/><path d="M-6 2Q-6 -2 -3 -3" fill="none" stroke="#fff8db" stroke-width="1.6" transform="translate(-18.44 -101.34) rotate(-10.31)"/><path d="M-6 2Q-6 -2 -3 -3" fill="none" stroke="#fff8db" stroke-width="1.6" transform="translate(3.4 -102.94) rotate(1.89)"/><path d="M-6 2Q-6 -2 -3 -3" fill="none" stroke="#fff8db" stroke-width="1.6" transform="translate(25.08 -99.9) rotate(14.09)"/><path d="M-6 2Q-6 -2 -3 -3" fill="none" stroke="#fff8db" stroke-width="1.6" transform="translate(45.63 -92.34) rotate(26.3)"/><text id="weekly-value" x="{weekly-x}" y="{weekly-y}" fill="#ffe1a1" text-anchor="end" font-family="Georgia,serif" font-size="{weekly-size}" letter-spacing="1" stroke="#0e0d10" stroke-width="3" paint-order="stroke">{weekly-text}</text><use href="#horn" transform="scale(-1 1)" /><g fill="#fff4d9" stroke="#10080c" stroke-width="2.2" paint-order="stroke" text-anchor="middle" font-family="Georgia,serif"><text id="mana-value" y="{value-y}" font-size="34" font-weight="bold">{mana-text}</text><text y="29" font-size="12" letter-spacing="1.2">{mana-name}</text></g></g></svg>`
+
+/** One of the drawing's named parts. */
+function part(name: string): string {
+  const from = DEFS.indexOf(`<g id="${name}">`)
+  let depth = 0
+  for (const tag of DEFS.slice(from).matchAll(/<g\b|<\/g>/g)) {
+    depth += tag[0] === '</g>' ? -1 : 1
+    if (depth === 0) return DEFS.slice(from, from + tag.index + 4).replace(` id="${name}"`, '')
+  }
+  return ''
+}
+
+const LOOK: Look = {
+  ground: '#0e0d10',
+  defs: DEFS,
+  art: `${BAR}${HEALTH}${MANA}`,
+  scenery: '<use href="#chapel"/>',
+  over: { left: part('claw') + part('hood'), right: `<g transform="scale(-1 1)">${part('claw') + part('horn')}</g>` },
+  liquid: { usual: 'blood', low: 'warning' },
+  caption: { font: 'font-family="Georgia,serif"', size: 12 },
+  figures: { font: 'font-family="Georgia,serif" font-weight="bold"', size: 34 },
+  // In the crook between the last flask and the wing.
+  weekly: [{ x: 77, y: -129, size: 13 }, { x: 73, y: -121, size: 18 }],
+  marker: [9, -8],
+}
+
+/** A gothic chapel by candlelight. */
+export const reliquary = (gauges: Gauges, room?: Room, hasScenery = true) => drawHud(LOOK, gauges, room, hasScenery)

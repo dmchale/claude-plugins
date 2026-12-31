@@ -9,26 +9,39 @@ import type { Buffer, vec2 as Vec2, vec4 as Vec4 } from 'claude-code/shader'
 
 // `pane` and `box`: the widths the picture was laid out for, in points. They only change along with it.
 // `health` and `mana`: percent left, below zero while unknown. `motion`: 1 for moving liquid, else 0.
-// These change while it plays.
-const now = values({ pane: [0, 8184], box: [0, 1023], health: [-5, 100], mana: [-5, 100], motion: [0, 1] })
+// These change while it plays. `look`: the theme, 0 for Reliquary and 1 for Neon Coast; it brings a new picture.
+const now = values({ pane: [0, 8184], box: [0, 1023], health: [-5, 100], mana: [-5, 100], motion: [0, 1], look: [0, 1] })
 
-// The numbers down to the next rule are the ones in themes/reliquary.ts, and have to stay the same.
+// The numbers down to the next rule are the ones in themes/, and have to stay the same. Where a table
+// holds both themes, Reliquary's rows come first.
 const MASK_SCALE = 1.6
 const MASK_CELL = 140
 const MASK_Y = 242
 const DIGIT_SCALE = 1.5
 const DIGIT_CELL = 36
 const DIGIT_Y = 76
-const GROUND = vec4(14 / 255, 13 / 255, 16 / 255, 1)
+const GROUND = table([[14 / 255, 13 / 255, 16 / 255, 1], [15 / 255, 11 / 255, 20 / 255, 1]])
 // How wide each of 0123456789%- is.
-const ADVANCE = table([23.8, 16.7, 21.3, 21.3, 22.1, 20.4, 22, 18.8, 23, 22, 29.9, 12.9])
-// Six colors from brim to bottom: blood, the warning, aether.
+const ADVANCE = table([23.8, 16.7, 21.3, 21.3, 22.1, 20.4, 22, 18.8, 23, 22, 29.9, 12.9, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 30, 10])
+// Six colors from brim to bottom, for each theme: the red orb's, its warning, the blue orb's.
 const LIQUID = table([
   [1, 0.361, 0.275], [0.769, 0.043, 0.137], [0.396, 0.012, 0.086], [0.588, 0.024, 0.082], [1, 0.161, 0.106], [1, 0.694, 0.302],
   [0.451, 0.012, 0.067], [0.565, 0.027, 0.031], [0.741, 0.071, 0.028], [0.905, 0.188, 0.044], [1, 0.444, 0.161], [1, 0.933, 0.545],
   [0.322, 0.859, 1], [0.082, 0.42, 0.929], [0.024, 0.145, 0.569], [0.027, 0.235, 0.796], [0, 0.553, 1], [0.569, 0.961, 1],
+  [1, 0.714, 0.455], [1, 0.459, 0.384], [1, 0.271, 0.412], [0.918, 0.09, 0.424], [0.675, 0.055, 0.392], [0.325, 0.051, 0.271],
+  [0.29, 0, 0.047], [0.49, 0, 0.063], [0.722, 0, 0.078], [0.902, 0, 0.071], [1, 0.071, 0.094], [1, 0.227, 0.11],
+  [0.514, 1, 0.945], [0.114, 0.91, 0.902], [0, 0.737, 0.851], [0.063, 0.482, 0.82], [0.125, 0.259, 0.643], [0.09, 0.118, 0.38],
 ])
-const GLASS = table([[1, 1, 1, 0], [1, 1, 1, 0], [0.027, 0.008, 0.039, 0.16], [0.012, 0.004, 0.027, 0.64], [1, 0.737, 0.627, 0.24]])
+const GLASS = table([[1, 1, 1, 0], [1, 1, 1, 0], [0.027, 0.008, 0.039, 0.16], [0.012, 0.004, 0.027, 0.64], [1, 0.737, 0.627, 0.24],
+  [0.063, 0.047, 0.129, 0], [0.063, 0.047, 0.129, 0], [0.063, 0.047, 0.129, 0], [0.063, 0.047, 0.129, 0.2], [0.063, 0.047, 0.129, 0.35]])
+// The empty glass from its middle out, three to a theme.
+const HOLLOW = table([[0.216, 0.188, 0.227], [0.082, 0.071, 0.102], [0.02, 0.02, 0.039], [0.204, 0.125, 0.247], [0.125, 0.082, 0.18], [0.031, 0.031, 0.075]])
+// The liquid's surface: the red orb's, then the blue one's.
+const CREST = table([[1, 0.69, 0.576], [0.647, 0.973, 1], [1, 0.957, 0.741], [0.839, 1, 0.988]])
+// The ring of low health, the figures and their outline.
+const ALARM = table([[1, 0.4, 0.2], [1, 0.882, 0.302]])
+const INK = table([[1, 0.957, 0.851], [1, 0.976, 0.941]])
+const OUTLINE = table([[0.063, 0.031, 0.047], [0.063, 0.047, 0.129]])
 // ---
 
 // What each level was a frame ago (plus 10, as 0 means nothing is kept yet), and how stirred up it is.
@@ -43,6 +56,8 @@ const stirred: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, (
     clamp(old.w * calm + abs(now.mana + 10 - old.y) * 0.15, 0, 1) * isKept,
   )
 })
+
+const theme = () => step(0.5, now.look)
 
 /** Where everything stands in the window, in points. */
 const layout = () => {
@@ -72,11 +87,11 @@ const surface = picture(p => {
   const x = p.uv.x * width - shift - start - now.pane / 2
   const y = p.uv.y * height
   // The stencils under the conversation are for reading, not for showing.
-  if (isTold > 0.5 && abs(x) < 342 && y > 54 && y < 358) return GROUND
+  if (isTold > 0.5 && abs(x) < 342 && y > 54 && y < 358) return GROUND.at(theme())
   // Past the pane's right edge there is no picture, only its last column over and over. A panel hides
   // that, but for one shut while a question is open: there it fades away.
   const past = clamp((x - now.pane / 2) / 140, 0, 1) * isTold
-  return mix(scene.sample(vec2(p.uv.x - shift / width, p.uv.y)), GROUND, past)
+  return mix(scene.sample(vec2(p.uv.x - shift / width, p.uv.y)), GROUND.at(theme()), past)
 })
 
 // A square around each orb: all the work below is done there alone.
@@ -107,10 +122,13 @@ function orb(u: number, v: number, isMana: number): Vec4 {
   const stir = mix(stirred.at(vec2(0, 0)).z, stirred.at(vec2(0, 0)).w, isMana)
 
   // The empty glass.
-  const deep = clamp(length(vec2(u + 13.2, v + 23.8)) / 92.4, 0, 1)
+  const isNeon = theme()
+  // Reliquary's is lit from the upper left, Neon Coast's evenly.
+  const deep = mix(clamp(length(vec2(u + 13.2, v + 23.8)) / 92.4, 0, 1), clamp(r / 66, 0, 1), isNeon)
+  const hollow = isNeon * 3
   let c = mix(
-    mix(vec3(0.216, 0.188, 0.227), vec3(0.082, 0.071, 0.102), clamp(deep * 2, 0, 1)),
-    vec3(0.02, 0.02, 0.039),
+    mix(HOLLOW.at(hollow), HOLLOW.at(hollow + 1), clamp(deep * 2, 0, 1)),
+    HOLLOW.at(hollow + 2),
     clamp(deep * 2 - 1, 0, 1),
   )
 
@@ -125,11 +143,11 @@ function orb(u: number, v: number, isMana: number): Vec4 {
   const under = v - (brim + slosh + swell)
   const underBack = v - (brim - 2.6 + slosh * 0.6 + swellBehind)
   const isFilled = step(0.2, left)
-  const row = floor(mix(isLow * 6, 12, isMana) + 0.5)
+  const row = floor(mix(isLow * 6, 12, isMana) + isNeon * 18 + 0.5)
   const flow = 0.03 * sin(u * 0.05 + t * 0.5 + v * 0.04) + 0.02 * sin(u * 0.09 - t * 0.37 - v * 0.06)
   const band = clamp((v + 66) / 132 + flow, 0, 0.999) * 5
   const color = mix(LIQUID.at(row + floor(band)), LIQUID.at(row + floor(band) + 1), band - floor(band))
-  const crest = mix(vec3(1, 0.69, 0.576), vec3(0.647, 0.973, 1), isMana)
+  const crest = CREST.at(isNeon * 2 + isMana)
   c = mix(c, mix(color, vec3(0, 0, 0), 0.45), clamp(underBack / fine + 0.5, 0, 1) * isFilled)
   c = mix(c, color, clamp(under / fine + 0.5, 0, 1) * isFilled)
   // Light caught just under the surface, then the surface itself.
@@ -148,20 +166,21 @@ function orb(u: number, v: number, isMana: number): Vec4 {
 
   // The glass over it, and its shine.
   const ring = clamp(r / 66, 0, 0.999) * 4
-  const glass = mix(GLASS.at(floor(ring)), GLASS.at(floor(ring) + 1), ring - floor(ring))
+  const glass = mix(GLASS.at(isNeon * 5 + floor(ring)), GLASS.at(isNeon * 5 + floor(ring) + 1), ring - floor(ring))
   c = mix(c, vec3(glass.x, glass.y, glass.z), glass.w)
   const mark = (cell: number): Vec4 =>
     scene.sample(at(middle + ((cell - 1) * MASK_CELL + clamp(u, -69, 69)) * MASK_SCALE, MASK_Y - clamp(v, -69, 69) * MASK_SCALE))
   const shine = mark(2)
   c = mix(c, vec3(1, 1, 1), clamp((shine.z * 255 - 16) / 24, 0, 1) * mix(0.76, 0.03, clamp((v + 59.7) / 32.7, 0, 1)))
-  c = mix(c, vec3(1, 0.945, 0.82), clamp((shine.x * 255 - 14) / 24, 0, 1) * 0.56)
+  c = mix(c, vec3(1, 0.945, 0.82), clamp((shine.x * 255 - 14) / 24, 0, 1) * 0.56 * (1 - isNeon))
 
   // Claws, hood and captions lie over the glass: where they do, the picture shows.
-  let shown = clamp((66 - r) / fine + 0.5, 0, 1) * (1 - clamp((mark(isMana).z * 255 - 16) / 24, 0, 1))
+  const covered = clamp((mark(isMana).z * 255 - 16) / 24, 0, 1)
+  let shown = clamp((66 - r) / fine + 0.5, 0, 1) * (1 - covered)
   let over = mix(vec3(0, 0, 0), c, shown)
-  // Low health rings the glass, breathing slowly.
-  const alarm = isLow * clamp((1.5 - abs(r - 68)) / fine + 0.5, 0, 1) * (0.8 - 0.2 * cos(t * 1.8) * isMoving)
-  over = mix(over, vec3(1, 0.4, 0.2), alarm)
+  // Low health rings the glass, breathing slowly, behind Neon Coast's flamingo.
+  const alarm = isLow * clamp((1.5 - abs(r - 68)) / fine + 0.5, 0, 1) * (0.8 - 0.2 * cos(t * 1.8) * isMoving) * (1 - covered * isNeon)
+  over = mix(over, ALARM.at(isNeon), alarm)
   shown = mix(shown, 1, alarm)
 
   // The figure, a glyph at a time: "72%", or "--" while unknown.
@@ -170,10 +189,11 @@ function orb(u: number, v: number, isMana: number): Vec4 {
   const first = !isKnown ? 11 : n >= 100 ? 1 : n >= 10 ? floor(n / 10) : n
   const second = !isKnown ? 11 : n >= 100 ? 0 : n >= 10 ? n % 10 : 10
   const third = n >= 100 ? 0 : 10
-  const a = ADVANCE.at(first)
-  const b = ADVANCE.at(second)
-  const d = n >= 10 ? ADVANCE.at(third) : 0
-  const e = n >= 100 ? ADVANCE.at(10) : 0
+  const wide = (index: number) => ADVANCE.at(isNeon * 12 + index)
+  const a = wide(first)
+  const b = wide(second)
+  const d = n >= 10 ? wide(third) : 0
+  const e = n >= 100 ? wide(10) : 0
   const along = u + (a + b + d + e) / 2
   const isFirst = along < a
   const isSecond = along < a + b || n < 10
@@ -185,8 +205,8 @@ function orb(u: number, v: number, isMana: number): Vec4 {
   if (abs(gu) < 17.5 && gv > -30 && gv < 10) {
     const ink = scene.sample(at(middle + ((glyph - 5.5) * DIGIT_CELL + gu) * DIGIT_SCALE, DIGIT_Y - gv * DIGIT_SCALE))
     const outline = clamp((ink.x * 255 - 14) / 24, 0, 1)
-    over = mix(over, vec3(0.063, 0.031, 0.047), outline)
-    over = mix(over, vec3(1, 0.957, 0.851), clamp((ink.z * 255 - 16) / 24, 0, 1))
+    over = mix(over, OUTLINE.at(isNeon), outline)
+    over = mix(over, INK.at(isNeon), clamp((ink.z * 255 - 16) / 24, 0, 1))
     shown = mix(shown, 1, outline)
   }
   return vec4(over, shown)

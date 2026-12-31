@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionUsage, ThemeColors } from 'claude-code'
 
 import type { Gauges, Left, Picture, Room, Size } from '../types'
+import { neonCoast, neonCoastColors } from './themes/neon-coast'
 import { reliquary, reliquaryColors } from './themes/reliquary'
 
 // A game HUD on the backdrop. The desktop and mobile apps draw one; the terminal and editors don't.
@@ -9,12 +10,15 @@ import { reliquary, reliquaryColors } from './themes/reliquary'
 const PLUGIN = 'hud'
 const SCENE = 'hud'
 
-type Theme = { label: string; colors: ThemeColors; draw: (gauges: Gauges, room: Room | undefined, hasScenery: boolean) => string }
+// `look` tells fit.ts which theme's liquid, glass and glyphs to draw.
+type Theme = { label: string; look: number; ground: string; colors: ThemeColors; draw: (gauges: Gauges, room: Room | undefined, hasScenery: boolean) => string }
 
 const THEMES: Record<string, Theme> = {
-  reliquary: { label: 'Reliquary', colors: reliquaryColors, draw: reliquary },
+  'reliquary': { label: 'Reliquary', look: 0, ground: '#0e0d10', colors: reliquaryColors, draw: reliquary },
+  'neon-coast': { label: 'Neon Coast', look: 1, ground: '#0f0b14', colors: neonCoastColors, draw: neonCoast },
 }
 const FIRST = 'reliquary'
+const themeOf = (name: string): Theme => THEMES[name] ?? (THEMES[FIRST] as Theme)
 
 const UNKNOWN: Gauges = { health: null, mana: null, weekly: null }
 const gauges = atom({ plugin: 'hud', key: 'gauges' } as const, UNKNOWN)
@@ -133,7 +137,8 @@ function resize($: EngineInterface, next: Size) {
   redrawIn($, wait)
 }
 
-const EMPTY = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="100%" height="100%" fill="#0e0d10"/></svg>'
+const empty = (ground: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="100%" height="100%" fill="${ground}"/></svg>`
 
 // The app counts the pane in cells and never says how big one is. At its usual size a cell is 7.826
 // points, and the message box, 768 at its widest, tells when the person's is another.
@@ -152,7 +157,7 @@ async function show($: EngineInterface): Promise<string | undefined> {
   try {
     const set = await $.theme.set({
       // Always named: with none, the app can go on showing the colors of a theme that is gone.
-      colors: (THEMES[await read($, theme)] ?? { colors: reliquaryColors }).colors,
+      colors: themeOf(await read($, theme)).colors,
       backdrop: { scene: SCENE, glass: { blur: 10, opacity: isNudged ? 0.601 : 0.6 } },
       overrideColorScheme: 'dark',
     })
@@ -289,7 +294,7 @@ export const register: Register = on => {
     await $.store.set(OFF_KEY, false)
     const problem = await show($)
     nudge($)
-    const label = THEMES[await read($, theme)]?.label ?? FIRST
+    const { label } = themeOf(await read($, theme))
     return { text: problem === undefined ? `The HUD is on: ${label}.` : `The HUD is set, but nothing here draws it: ${problem}` }
   })
 
@@ -308,7 +313,7 @@ export const register: Register = on => {
     const { Shader, Svg } = $.ui.resolve(e)
     const live = await read($, gauges)
     const { left, size } = await read($, picture)
-    const { draw } = THEMES[await read($, theme)] ?? { draw: reliquary }
+    const { draw, look, ground } = themeOf(await read($, theme))
     const describe = (now: Gauges) =>
       `Game HUD. 5-hour limit: ${text(now.health)}. Context: ${text(now.mana)}. Week: ${text(now.weekly)}.`
     const scenery = await read($, hasScenery)
@@ -320,10 +325,11 @@ export const register: Register = on => {
       health: live.health ?? -5,
       mana: live.mana ?? -5,
       motion: (await read($, hasMotion)) ? 1 : 0,
+      look,
     }
     return (
       <Shader module="./fit.ts" values={values}>
-        <Svg source={room ? draw(left, room, scenery) : EMPTY} alt={describe(left)} isInteractive />
+        <Svg source={room ? draw(left, room, scenery) : empty(ground)} alt={describe(left)} isInteractive />
       </Shader>
     )
   })
