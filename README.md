@@ -154,9 +154,9 @@ Your limits as a game HUD, drawn behind the conversation. It comes with six them
 
 ![The HUD in the Claude desktop app: a red orb reading 92%, 5 hour, at the bottom left, a blue orb reading 76%, context, at the bottom right under seven amber flasks and Weekly 97%, and a dim gothic chapel with candles behind the conversation](plugins/hud/docs/screenshot-desktop.webp)
 
-With the sidebar open, the HUD moves over to fit (the names in the sidebar are made up):
+All six, some with a sidebar or side panel open, where the HUD moves over to fit:
 
-![The same HUD with the app's left sidebar open: the orbs and the chapel sit on either side of the message box, in the narrower room beside the sidebar](plugins/hud/docs/screenshot-sidebar.webp)
+![The six themes in a grid, each named underneath: Reliquary's candlelit chapel, Neon Coast's flamingo and shark, Pale Deep's moth and snail, Clear Orbit's drone and astronaut, Black Chrome's machine hand and snake, and Save Point's pixel-art dragon and wizard frog](plugins/hud/docs/themes.webp)
 
 - **The left orb** (red in Reliquary) is what's left of your 5-hour limit, and it changes color and warns you at 20% or less. **The right orb** is what's left of the context window, and refills when the conversation is compacted. **The seven flasks** over it are what's left of your week, and empty from left to right. Each theme has its own: Neon Coast has five stars, Save Point seven coins.
 - **It counts down.** The app's own context bar shows what you've used, so the two add up to 100%. A figure Claude Code doesn't have yet shows as `--`.
