@@ -24,7 +24,7 @@ const RESTRICTED = JSON.stringify({
   },
 })
 
-const band = (surface: 'desktop' | 'terminal') =>
+const band = (surface: 'desktop' | 'terminal', bodyColumns = 75) =>
   ({
     plugin: 'now-playing',
     component: 'AbovePrompt',
@@ -34,7 +34,7 @@ const band = (surface: 'desktop' | 'terminal') =>
       isCollapsed: false,
       isWorking: false,
       maxRows: 6,
-      bodyColumns: 80,
+      bodyColumns,
       scroll: { offset: 0, bodyRows: 6 },
       view: {},
     },
@@ -52,6 +52,34 @@ type Extra = {
   fetched?: string[]
   /** What Spotify answers a save or a removal; it takes them when absent. */
   onLibrary?: () => McpToolResult | Promise<McpToolResult>
+  /** The playback state; made from `answer`, with no position, when absent. */
+  state?: () => McpToolResult
+  /** What Spotify answers play, pause and the skips; it takes them when absent. */
+  onSteer?: (tool: string) => McpToolResult
+}
+
+const json = (value: unknown): McpToolResult => ({
+  content: [{ type: 'text', text: JSON.stringify(value) }],
+  isError: false,
+})
+
+/** Spotify's playback state (trimmed). */
+const stateOf = (playback_status: 'PLAYING' | 'PAUSED', uri?: string, progress_ms?: number) =>
+  json({
+    playback_status,
+    playback_state: {
+      progress_ms,
+      device: { name: 'LAPTOP' },
+      item: uri && { uri, entity_type: 'MUSIC', playback: { status: 'PLAYABLE', duration_ms: '266733' } },
+    },
+  })
+
+function stateFor(answer: McpToolResult): McpToolResult {
+  const text = answer.content[0]?.text ?? ''
+  if (text.includes('LICENSOR_RESTRICTED')) return stateOf('PLAYING')
+  if (answer.isError) return answer
+  const uri = /"uri":"(spotify:track:[^"]+)"/.exec(text)?.[1]
+  return uri ? stateOf('PLAYING', uri) : json({ playback_status: 'NONE' })
 }
 
 const DONE: McpToolResult = { content: [{ type: 'text', text: 'Done' }], isError: false }
@@ -79,6 +107,8 @@ function engine(
   // Each press of the heart that reached Spotify: the tool and the track.
   const library: string[] = []
   const toasts: string[] = []
+  // Every other tool the mod called, by name.
+  const called: string[] = []
   const clock = mock.clock(on, { now: 1_000 })
   mock.store(on, stored)
   mock.env(on, env)
@@ -114,12 +144,23 @@ function engine(
     }
   })
   on('mcp.call', async (_, e) => {
-    if (e.tool !== 'get_currently_playing') {
+    const current = () => (typeof answer === 'function' ? answer() : answer)
+    if (e.tool === 'get_playback_state') {
+      asked.push(clock.now())
+      return { value: extra.state?.() ?? stateFor(current()) }
+    }
+    if (!e.tool.endsWith('_library')) {
+      called.push(e.tool)
+      if (e.tool === 'get_currently_playing') return { value: current() }
+      if (e.tool === 'get_entity') {
+        return { value: json({ entities: [JSON.parse(PLAYING).currently_playing_entity] }) }
+      }
+      return { value: extra.onSteer?.(e.tool) ?? json({ status: 'ACCEPTED' }) }
+    }
+    {
       library.push(`${e.tool} ${String((e.args as { uri?: string }).uri)}`)
       return { value: (await extra.onLibrary?.()) ?? DONE }
     }
-    asked.push(clock.now())
-    return { value: typeof answer === 'function' ? answer() : answer }
   })
   on('ui.toast', (_, e) => {
     toasts.push(e.text)
@@ -139,7 +180,7 @@ function engine(
       },
     }
   })
-  return { ran, clock, asked, library, toasts }
+  return { ran, clock, asked, library, toasts, called }
 }
 
 const TRACK_URI = 'spotify:track:0KeDuUqEX3P0cKzRD5pEom'
@@ -153,7 +194,7 @@ test('a playing track shows as one row: title, artist and length', async ($, on)
   for (const surface of ['desktop', 'terminal'] as const) {
     const ui = await $.ui.mount(band(surface))
     expect((await ui.find({ type: 'Text', text: /If I Had/ }))?.text).toBe('If I Had $1,000,000')
-    expect((await ui.find({ type: 'Text', text: /Barenaked/ }))?.text).toBe(' · Barenaked Ladies · 4:26')
+    expect(await byline(ui)).toBe('· Barenaked Ladies · 4:26')
     expect(await ui.find({ type: 'Button', key: 'save' })).toBeTruthy()
     // The heart's label waits hidden; hovering the heart reveals it (the
     // surface applies `hover`, which the kit's found props don't carry).
@@ -190,6 +231,19 @@ test('Open in Spotify opens the app when it is installed', async ($, on) => {
     [...HANDOFF, TRACK_URI],
   ])
   await ui.unmount()
+})
+
+test('the title is the button, and hovering it says so', async ($, on) => {
+  engine(on, { content: [{ type: 'text', text: PLAYING }], isError: false })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await $.ui.mount(band(surface))
+    expect((await ui.find({ type: 'Button', key: 'open' }))?.text).toContain('If I Had $1,000,000')
+    const hint = await ui.find({ type: 'Box', key: 'open-hint' })
+    expect(hint?.props.display).toBe('none')
+    expect(hint?.text).toBe('Open in Spotify')
+    await ui.unmount()
+  }
 })
 
 test('Open in Spotify falls back to the web without the app', async ($, on) => {
@@ -382,19 +436,23 @@ test('no update check where Claude Code keeps to essential traffic', async ($, o
   expect(fetched).toEqual([])
 })
 
-test('a track Spotify restricts says so instead of showing the error', async ($, on) => {
-  engine(on, { content: [{ type: 'text', text: RESTRICTED }], isError: true })
+test('a track Spotify restricts says so instead of showing the error, and can be checked again', async ($, on) => {
+  const { asked, toasts } = engine(on, { content: [{ type: 'text', text: RESTRICTED }], isError: true })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   for (const surface of ['desktop', 'terminal'] as const) {
     const ui = await $.ui.mount(band(surface))
     expect((await ui.find({ type: 'Text', text: /Spotify/ }))?.text).toBe(
-      "Spotify isn't allowed to tell us what's playing ·",
+      "Spotify won't name this one ·",
     )
     await expectLogo(ui, surface)
     const link = await ui.find({ type: 'Link' })
     expect(link?.props.href).toBe('https://support.spotify.com/article/suggest-feature/')
-    expect(link?.props.label).toBe('let them know this makes you sad')
+    expect(link?.props.label).toBe("click here to complain")
+    const before = asked.length
+    await ui.press({ key: 'refresh' })
+    expect(asked).toHaveLength(before + 1)
+    expect(toasts.at(-1)).toBe("Spotify still can't tell us what's playing")
     await ui.unmount()
   }
 })
@@ -502,13 +560,15 @@ test('told to slow down, it waits a minute, then two, and says so', async ($, on
 })
 
 test('a passing error keeps the song up; a lasting one says what went wrong', async ($, on) => {
-  let calls = 0
-  const { clock } = engine(on, () =>
-    ++calls === 1 ? PLAYING_RESULT : { content: [{ type: 'text', text: 'Server error' }], isError: true },
+  let isDown = false
+  const { clock, asked } = engine(on, () =>
+    !isDown ? PLAYING_RESULT : { content: [{ type: 'text', text: 'Server error' }], isError: true },
   )
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  isDown = true
   await clock.advance(16_000) // The second ask, which fails.
-  expect(calls).toBe(2)
+  expect(asked).toHaveLength(2)
   const kept = await $.ui.mount(band('desktop'))
   expect(await kept.find({ type: 'Text', text: /If I Had/ })).toBeTruthy()
   await kept.unmount()
@@ -593,16 +653,16 @@ test("the heart starts as Spotify has it, for each song", async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   const ui = await $.ui.mount(band('desktop'))
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Remove from library')
   expect((await ui.find({ key: 'save-hint' }))?.text).toBe('Remove from your Spotify library')
 
   playing = song(false, OTHER_URI)
   await clock.advance(16_000)
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Save to library')
 
   playing = song(true)
   await clock.advance(16_000)
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Remove from library')
   await ui.unmount()
 })
 
@@ -612,9 +672,9 @@ test('a press saves, another takes it back', async ($, on) => {
 
   const ui = await $.ui.mount(band('desktop'))
   await ui.press({ key: 'save' })
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Remove from library')
   await ui.press({ key: 'save' })
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Save to library')
   await ui.unmount()
 
   expect(library).toEqual([`save_to_library ${TRACK_URI}`, `remove_from_library ${TRACK_URI}`])
@@ -631,9 +691,9 @@ test('a removal holds while Spotify still says saved, then Spotify has the last 
   const ui = await $.ui.mount(band('desktop'))
   await ui.press({ key: 'save' })
   await clock.advance(33_000)
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Save to library')
   await clock.advance(MIN)
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Remove from library')
   await ui.unmount()
 })
 
@@ -653,7 +713,7 @@ test("a song that starts while a save is under way doesn't take its heart", asyn
   await press
 
   expect(library).toEqual([`save_to_library ${TRACK_URI}`])
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♡')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Save to library')
   await ui.unmount()
 })
 
@@ -665,7 +725,231 @@ test('a refused removal leaves the heart and says why', async ($, on) => {
 
   const ui = await $.ui.mount(band('desktop'))
   await ui.press({ key: 'save' })
-  expect((await ui.find({ key: 'save' }))?.props.label).toBe('♥')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Remove from library')
   expect(toasts).toEqual(["Couldn't remove: Not now"])
+  await ui.unmount()
+})
+
+test('a narrow terminal leaves out the link beside a restricted track', async ($, on) => {
+  engine(on, { content: [{ type: 'text', text: RESTRICTED }], isError: true })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount(band('terminal', 60))
+  expect((await ui.find({ type: 'Text', text: /Spotify/ }))?.text).toBe("Spotify won't name this one")
+  expect(await ui.find({ type: 'Link' })).toBeFalsy()
+  await ui.unmount()
+})
+
+test("a song Spotify can't name keeps its play controls, without a heart", async ($, on) => {
+  let status: 'PLAYING' | 'PAUSED' = 'PLAYING'
+  const restricted = { content: [{ type: 'text' as const, text: RESTRICTED }], isError: true }
+  const { clock, called } = engine(on, () => (status === 'PLAYING' ? restricted : NOTHING), true, 'connected', {
+    state: () => stateOf(status, undefined, 90_000),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount(band('terminal'))
+  const actions = async () =>
+    (await ui.find({ type: 'Box', key: 'actions' }))?.text.replace(/\s+/g, ' ').trim()
+  expect(await actions()).toBe('❚◄ ❚❚ ►❚ ↻')
+
+  await ui.press({ key: 'play' })
+  expect(called.at(-1)).toBe('pause_playback')
+  expect(await actions()).toBe('❚◄ ► ►❚ ↻')
+  status = 'PAUSED'
+  await clock.advance(2_000)
+  expect(await ui.find({ type: 'Text', text: 'Paused on Spotify' })).toBeTruthy()
+  expect(await actions()).toBe('❚◄ ► ►❚ ↻')
+
+  await ui.press({ key: 'previous' }) // Well into the song: over again.
+  expect(called.at(-1)).toBe('seek_to_position')
+  await ui.press({ key: 'next' })
+  expect(called.at(-1)).toBe('skip_to_next')
+  await ui.unmount()
+})
+
+test('the heart leads the buttons and refresh ends them', async ($, on) => {
+  engine(on, PLAYING_RESULT)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount(band('terminal'))
+  expect((await ui.find({ type: 'Box', key: 'actions' }))?.text.replace(/\s+/g, ' ').trim()).toBe('♡ ❚◄ ❚❚ ►❚ ↻')
+  await ui.unmount()
+})
+
+test('refresh asks at once, for the heart too, and says when Spotify is out of quota', async ($, on) => {
+  let playing = song(false)
+  const { clock, asked, called, toasts } = engine(on, () => playing)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  await clock.advance(3_000)
+  playing = song(true) // Saved in Spotify itself.
+  await ui.press({ key: 'refresh' })
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Remove from library')
+  expect(asked).toEqual([1_000, 4_000])
+  expect(called).toEqual(['get_currently_playing', 'get_currently_playing'])
+
+  playing = { ...json({ error: { message: 'Quota exceeded', error_code: 'QUOTA_EXCEEDED' } }), isError: true }
+  await ui.press({ key: 'refresh' })
+  expect(toasts).toEqual(['Spotify is busy · try again in a minute'])
+  expect(await ui.find({ type: 'Text', text: /If I Had/ })).toBeTruthy()
+  await clock.advance(50_000) // Backing off: a minute, not fifteen seconds.
+  expect(asked).toHaveLength(3)
+  await ui.unmount()
+})
+
+// --- The clock, and play, pause and the skips.
+
+// The artist and the time, which keeps a Box of its own that never shrinks.
+const byline = async (ui: Mounted<'desktop' | 'terminal', 'AbovePrompt'>) => {
+  const time = await ui.find({ type: 'Box', key: 'time' })
+  expect(time?.props.flexShrink).toBe(0)
+  return `${(await ui.find({ type: 'Text', text: /Barenaked/ }))?.text} ${time?.text}`
+}
+
+test('the clock runs between asks, and the song is looked up once', async ($, on) => {
+  const { clock, called } = engine(on, PLAYING_RESULT, true, 'connected', {
+    state: () => stateOf('PLAYING', TRACK_URI, 60_000 + clock.now() - 1_000),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 1:00 / 4:26')
+  await clock.advance(5_000)
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 1:05 / 4:26')
+  await clock.advance(25_000)
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 1:30 / 4:26')
+  expect(called).toEqual(['get_currently_playing'])
+  await ui.unmount()
+})
+
+test('a paused song keeps its row, named by its uri, with a play button', async ($, on) => {
+  const { called } = engine(on, NOTHING, true, 'connected', { state: () => stateOf('PAUSED', TRACK_URI, 60_000) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 1:00 / 4:26 · paused')
+  expect((await ui.find({ key: 'play' }))?.props.label).toBe('Play')
+  expect(called).toEqual(['get_currently_playing', 'get_entity'])
+  await ui.unmount()
+})
+
+test('pause stops the clock at once, and holds while Spotify catches up', async ($, on) => {
+  let status: 'PLAYING' | 'PAUSED' = 'PLAYING'
+  const { clock, called, asked } = engine(on, PLAYING_RESULT, true, 'connected', {
+    state: () => stateOf(status, TRACK_URI, 60_000),
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount(band('terminal'))
+  expect((await ui.find({ key: 'play' }))?.props.label).toBe(' ❚❚ ')
+  expect((await ui.find({ key: 'previous' }))?.props.label).toBe(' ❚◄ ')
+  expect((await ui.find({ key: 'next' }))?.props.label).toBe(' ►❚ ')
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe(' ♡ ')
+  await ui.press({ key: 'play' })
+  expect(called.at(-1)).toBe('pause_playback')
+  expect((await ui.find({ key: 'play' }))?.props.label).toBe(' ► ')
+
+  await clock.advance(1_000) // Spotify still says it plays.
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 1:00 / 4:26 · paused')
+  status = 'PAUSED'
+  await clock.advance(2_000)
+  expect(asked).toHaveLength(3)
+  await clock.advance(10_000) // Confirmed: no more asks until the usual one.
+  expect(asked).toHaveLength(3)
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 1:00 / 4:26 · paused')
+  await ui.unmount()
+})
+
+test('a pause that Spotify never carries out gives the pause button back', async ($, on) => {
+  const { clock } = engine(on, PLAYING_RESULT, true, 'connected', { state: () => stateOf('PLAYING', TRACK_URI, 60_000) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'play' })
+  expect((await ui.find({ key: 'play' }))?.props.label).toBe('Play')
+  await clock.advance(8_000)
+  expect((await ui.find({ key: 'play' }))?.props.label).toBe('Pause')
+  await ui.unmount()
+})
+
+test('a skip is sent once, and the next song shows when Spotify has it', async ($, on) => {
+  let playing = song(false)
+  const { clock, called } = engine(on, () => playing)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'next' })
+  await clock.advance(1_000)
+  playing = { ...song(true, OTHER_URI) }
+  await clock.advance(2_000)
+  expect((await ui.find({ key: 'save' }))?.props.label).toBe('Remove from library')
+  await clock.advance(5_000)
+  expect(called.filter(tool => tool === 'skip_to_next')).toHaveLength(1)
+  await ui.press({ key: 'previous' })
+  expect(called.at(-1)).toBe('skip_to_previous')
+  await ui.unmount()
+})
+
+test('Previous starts the song over, and a second press goes to the one before', async ($, on) => {
+  let from = 90_000
+  let since = 1_000
+  const { clock, called, asked } = engine(on, PLAYING_RESULT, true, 'connected', {
+    state: () => stateOf('PLAYING', TRACK_URI, from + clock.now() - since),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'previous' })
+  expect(called.at(-1)).toBe('seek_to_position')
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 0:00 / 4:26')
+
+  await clock.advance(1_000) // Spotify still gives the old position.
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 0:01 / 4:26')
+  from = 0
+  await clock.advance(2_000)
+  expect(asked).toHaveLength(3)
+  await clock.advance(5_000) // Confirmed: no more asks.
+  expect(asked).toHaveLength(3)
+
+  await ui.press({ key: 'previous' }) // Eight seconds in: over again.
+  expect(called.at(-1)).toBe('seek_to_position')
+  since = clock.now()
+  await clock.advance(1_000)
+  await ui.press({ key: 'previous' })
+  expect(called.at(-1)).toBe('skip_to_previous')
+  await ui.unmount()
+})
+
+test("early in a playlist's first song, Previous starts it over instead of failing", async ($, on) => {
+  let isSeekRefused = false
+  const { called, toasts } = engine(on, PLAYING_RESULT, true, 'connected', {
+    state: () => stateOf('PLAYING', TRACK_URI, 2_000),
+    onSteer: tool =>
+      tool === 'skip_to_previous' || isSeekRefused
+        ? { ...json({ error: { message: `No ${tool}`, error_code: 'RESTRICTED' } }), isError: true }
+        : json({ status: 'ACCEPTED' }),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'previous' })
+  expect(called.slice(-2)).toEqual(['skip_to_previous', 'seek_to_position'])
+  expect(toasts).toEqual([])
+  expect(await byline(ui)).toBe('· Barenaked Ladies · 0:00 / 4:26')
+
+  isSeekRefused = true
+  await ui.press({ key: 'previous' })
+  expect(toasts).toEqual(["Couldn't go back: No skip_to_previous"])
+  await ui.unmount()
+})
+
+test('a refused press says why, and one Spotify is unsure of is checked, not resent', async ($, on) => {
+  let code = 'PREMIUM_REQUIRED'
+  const { clock, called, toasts, asked } = engine(on, PLAYING_RESULT, true, 'connected', {
+    onSteer: () => ({ ...json({ error: { message: 'Needs Premium', error_code: code } }), isError: true }),
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(band('desktop'))
+  await ui.press({ key: 'play' })
+  expect((await ui.find({ key: 'play' }))?.props.label).toBe('Pause')
+  expect(toasts).toEqual(["Couldn't pause: Needs Premium"])
+
+  code = 'COMMAND_OUTCOME_UNKNOWN'
+  await ui.press({ key: 'next' })
+  await clock.advance(8_000)
+  expect(toasts).toHaveLength(1)
+  expect(called.filter(tool => tool === 'skip_to_next')).toHaveLength(1)
+  expect(asked.length).toBeGreaterThan(1)
   await ui.unmount()
 })

@@ -24,6 +24,7 @@ claude plugin install shh@dmchale
 Swap `shh` for any plugin above. In a terminal session, the same commands work as `/plugin marketplace add …` and `/plugin install …`.
 
 Claude Code may warn that a plugin's hook "may approve or rewrite every tool call". [It can say that about any mod](https://github.com/anthropics/claude-code/issues/118257), even an empty one, because it doesn't check what the mod does. None of these plugins hook tool calls: `claude plugin validate plugins/<name>`, run in a clone of this repository, lists the events each one does hook.
+
 In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `dmchale/claude-plugins`, then Add plugin.
 
 To switch one off and on again:
@@ -48,15 +49,16 @@ Then restart Claude Code. To get updates automatically, run `/plugin`, open the 
 
 A row above the prompt that shows what's playing on Spotify.
 
-![The Now Playing row above the prompt box in the Claude desktop app: the Spotify logo, If I Had $1,000,000 by Barenaked Ladies, 4:26, with Open in Spotify and a heart on the right](plugins/now-playing/docs/screenshot-desktop.png)
+![A mock-up of the Now Playing row above the prompt box in the Claude desktop app: the Spotify logo, If I Had $1,000,000 by Barenaked Ladies, 1:12 of 4:26, with heart, previous, pause, next and refresh buttons on the right](plugins/now-playing/docs/mockup-desktop.png)
 
 ![The Now Playing row above the prompt in a terminal: If I Had $1,000,000 by Barenaked Ladies, 4:26, with Open in Spotify and a heart on the right](plugins/now-playing/docs/screenshot-terminal.png)
 
 - **Needs the Spotify connector**, added and signed in: Settings → Connectors at claude.ai or in the desktop app.
-- **Open in Spotify** opens the track, and the heart shows whether it's in your library: **♡** saves it, **♥** takes it back out.
+- **Previous, play/pause and next** control Spotify on whichever device is playing. Previous starts the song over, or goes to the one before in a song's first 4 seconds. A paused song keeps its row, so you can start it again from there. Spotify may take a second or two to follow, and may refuse on some accounts or devices; a message then says why.
+- **The logo and title** open the track in Spotify, **↻** checks Spotify right away instead of waiting for the next look, and the heart shows whether it's in your library: press an empty one to save it, a filled one to take it back out.
 - `/now-playing` hides the row or brings it back. It also hides itself when nothing is playing.
 - However many sessions you have open, one asks Spotify for all of them: every 15 seconds while a song plays, less often otherwise, and not at all after you've been away for 15 minutes.
-- Spotify withholds the details of some tracks from its connector. For those, the row says it can't tell you what's playing.
+- Spotify withholds the details of some tracks from its connector. For those, the row says it can't tell you what's playing, and the play controls still work.
 - Once a day at most, it checks this repository for a newer version. It sends nothing about you, and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` turns the check off.
 
 The Spotify icon's shape comes from [Simple Icons](https://simpleicons.org/) (CC0). Spotify is a trademark of Spotify AB; this plugin is not affiliated with or endorsed by Spotify.

@@ -12,12 +12,17 @@ export type Track = {
   isSaved?: boolean
 }
 
+/** How a song plays, known even when its name isn't. */
+export type Song = Pick<Track, 'uri' | 'durationMs' | 'progressMs' | 'isPlaying'>
+
 /** `missing`: no Spotify connector in the session, or it is turned off. */
 export type PlaybackStatus = 'loading' | 'playing' | 'idle' | 'auth' | 'missing' | 'error'
 
 export type Playback = {
   status: PlaybackStatus
   track: Track | null
+  /** With no `track`: how the song that can't be named plays, where Spotify said. */
+  unnamed?: Song
   /** What the connector said, when it was not a track we could read. */
   message?: string
   /** When this was fetched, by $.clock.now(). */
