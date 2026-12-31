@@ -125,6 +125,35 @@ test('/hud turns it off and on, and an unknown theme changes nothing', async ($,
   expect(calls).toEqual(['clear', 'set'])
 })
 
+test('/hud themes numbers the themes, and marks the one you have', async ($, on) => {
+  engine(on, NOTHING, { theme: 'neon-coast' })
+  await start($)
+  const { text } = await $.command.run({ command: 'hud', args: 'themes', ...TYPED })
+  expect(text).toContain('1. reliquary\n2. neon-coast (current)\n3. pale-deep\n4. clear-orbit\n5. black-chrome\n6. save-point\n')
+})
+
+test('/hud <number> picks that theme', async ($, on) => {
+  engine(on, NOTHING)
+  await start($)
+  const labels = ['Reliquary', 'Neon Coast', 'Pale Deep', 'Clear Orbit', 'Black Chrome', 'Save Point']
+  for (const [i, label] of labels.entries()) {
+    const { text } = await $.command.run({ command: 'hud', args: String(i + 1), ...TYPED })
+    expect(text).toBe(`The HUD is on: ${label}.`)
+    expect(lastSet?.colors?.label).toBe(label)
+  }
+})
+
+test('a number with no theme changes nothing', async ($, on) => {
+  const calls = engine(on, NOTHING)
+  await start($)
+  calls.length = 0
+  for (const args of ['0', '7', '-1', '1.5', '03', '1e0', '3 4']) {
+    const { text } = await $.command.run({ command: 'hud', args, ...TYPED })
+    expect(text).toContain('Nothing changed')
+  }
+  expect(calls).toEqual([])
+})
+
 test('turned off, it stays off in a new session', async ($, on) => {
   const calls = engine(on, NOTHING, { isOff: true })
   await $.session.start(START)

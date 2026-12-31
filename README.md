@@ -143,14 +143,14 @@ The idea comes from the mods that draw *Hollow Knight*'s hitboxes:
 
 ## hud
 
-Your limits as a game HUD, drawn behind the conversation. It comes with six themes, and `/hud <theme>` picks one (`/hud neon-coast`, say):
+Your limits as a game HUD, drawn behind the conversation. It comes with six themes, and `/hud <theme>` picks one by name or number (`/hud neon-coast` or `/hud 2`, say):
 
-- **Reliquary**, the one you start with: gothic glass orbs in a candlelit chapel.
-- **Neon Coast**: a flamingo and a shark on neon-ringed orbs, by a seaside boulevard at dusk.
-- **Pale Deep**: a moth and a snail in a drowned arcade, lit by lanterns.
-- **Clear Orbit**: a repair drone and an astronaut on the observation deck of a space station.
-- **Black Chrome**: a machine hand and a machine snake in an alley between stacked towers.
-- **Save Point**: pixel art, with a dragon and a wizard frog at a forest ruin.
+1. **Reliquary**, the one you start with: gothic glass orbs in a candlelit chapel.
+2. **Neon Coast**: a flamingo and a shark on neon-ringed orbs, by a seaside boulevard at dusk.
+3. **Pale Deep**: a moth and a snail in a drowned arcade, lit by lanterns.
+4. **Clear Orbit**: a repair drone and an astronaut on the observation deck of a space station.
+5. **Black Chrome**: a machine hand and a machine snake in an alley between stacked towers.
+6. **Save Point**: pixel art, with a dragon and a wizard frog at a forest ruin.
 
 ![The HUD in the Claude desktop app: a red orb reading 92%, 5 hour, at the bottom left, a blue orb reading 76%, context, at the bottom right under seven amber flasks and Weekly 97%, and a dim gothic chapel with candles behind the conversation](plugins/hud/docs/screenshot-desktop.webp)
 
@@ -162,7 +162,7 @@ All six, some with a sidebar or side panel open, where the HUD moves over to fit
 - **It counts down.** The app's own context bar shows what you've used, so the two add up to 100%. A figure Claude Code doesn't have yet shows as `--`.
 - **The liquid moves** (desktop app). It rolls and bubbles slowly, and drains to each new level with a slosh. `/hud animation` (or `/hud anim`) stops it, which saves power, and starts it again. With Reduce Motion on, it always stands still.
 - **It fits around the chat** (desktop app). Open a sidebar and the orbs resize to the room beside the message box, a second or two later. When they get small, the captions go and the numbers stay. While Claude is asking you something, they keep their old place until you answer.
-- `/hud` turns it off and on, and `/hud bg` (or `/hud background`) hides or shows the scenery and leaves the orbs. These, `/hud animation` and your theme are remembered in new sessions. `/hud themes` lists the themes.
+- `/hud` turns it off and on, and `/hud bg` (or `/hud background`) hides or shows the scenery and leaves the orbs. These, `/hud animation` and your theme are remembered in new sessions. `/hud themes` lists the themes with their numbers.
 - **It replaces your theme** while it's on, colors included, and it's always dark. So it and tide-pool can't both show: the last one you turn on wins.
 
 The terminal and editors draw no backdrop, so there it does nothing.

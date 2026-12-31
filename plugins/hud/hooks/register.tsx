@@ -17,6 +17,7 @@ const SCENE = 'hud'
 // `look` tells fit.ts which theme's liquid, glass and glyphs to draw.
 type Theme = { label: string; look: number; ground: string; colors: ThemeColors; draw: (gauges: Gauges, room: Room | undefined, hasScenery: boolean) => string }
 
+// The order is the numbers people type (/hud 3), so new themes go at the end.
 const THEMES: Record<string, Theme> = {
   'reliquary': { label: 'Reliquary', look: 0, ground: '#0e0d10', colors: reliquaryColors, draw: reliquary },
   'neon-coast': { label: 'Neon Coast', look: 1, ground: '#0f0b14', colors: neonCoastColors, draw: neonCoast },
@@ -47,6 +48,8 @@ const hasMotion = atom({ plugin: 'hud', key: 'hasMotion' } as const, true)
 let isUp = false
 
 const has = (name: string) => Object.hasOwn(THEMES, name)
+const numbered = (names: string[], current?: string) =>
+  names.map((name, i) => `${i + 1}. ${name}${name === current ? ' (current)' : ''}`).join('\n')
 const text = (left: Left) => (left === null ? 'unknown' : `${Math.round(left)}% left`)
 
 const leftOf = (used: number | undefined): Left =>
@@ -180,7 +183,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'hud',
       description: 'Turn the game HUD on or off, or pick its theme',
-      argumentHint: '[on|off|bg|animation|themes|<theme>]',
+      argumentHint: '[on|off|bg|animation|themes|<theme or its number>]',
     })
     const started = await next(e)
     const kept = await $.store.get(THEME_KEY)
@@ -269,7 +272,7 @@ export const register: Register = on => {
 
   on('command.run', { command: 'hud' }, async ($, e) => {
     const typed = e.args.trim().toLowerCase()
-    const names = Object.keys(THEMES).join(', ')
+    const names = Object.keys(THEMES)
     if (typed === 'background' || typed === 'bg') {
       const isOn = !(await read($, hasScenery))
       await update($, hasScenery, () => isOn)
@@ -283,9 +286,10 @@ export const register: Register = on => {
       return { text: `The liquid ${isOn ? 'moves' : 'stands still, which uses less power'}. /hud animation ${isOn ? 'stops it' : 'moves it again'}.` }
     }
     if (typed === 'themes') {
-      return { text: `HUD themes: ${names}. You have ${await read($, theme)}. Switch with /hud <theme>.` }
+      const current = await read($, theme)
+      return { text: `HUD themes:\n\n${numbered(names, current)}\n\nSwitch with /hud and a number or name, like /hud 3.` }
     }
-    const arg = typed || (isUp ? 'off' : 'on')
+    const arg = names.find((_, i) => String(i + 1) === typed) ?? (typed || (isUp ? 'off' : 'on'))
     if (arg === 'off') {
       await $.store.set(OFF_KEY, true)
       // Another mod's theme isn't ours to take down.
@@ -293,7 +297,7 @@ export const register: Register = on => {
       return { text: 'The HUD is off, in new sessions too. /hud brings it back.' }
     }
     if (arg !== 'on' && !has(arg)) {
-      return { text: `Nothing changed: /hud knows on, off, bg (or background), animation (or anim), themes, and these themes: ${names}.` }
+      return { text: `Nothing changed: /hud knows on, off, bg (or background), animation (or anim), themes, and these themes, by name or number:\n\n${numbered(names)}` }
     }
     if (arg !== 'on') {
       await update($, theme, () => arg)
