@@ -1,0 +1,8 @@
+{
+  "name": "hud",
+  "version": "0.1.0",
+  "description": "A game HUD behind the conversation: orbs that drain with your 5-hour limit and context, and flasks for the week",
+  "author": { "name": "dmchale" },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

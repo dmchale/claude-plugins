@@ -11,6 +11,7 @@ Add this marketplace once, then install the plugins you want. Each one switches 
 | [glurp-glurp](#glurp-glurp) | A *Dungeon Crawler Carl* sticker easter egg | Desktop and mobile apps |
 | [shh](#shh) | Trims chatty code comments without touching the code | Anywhere |
 | [hitbox](#hitbox) | Outlines and names every part of the app a mod can change | Terminal, desktop app |
+| [hud](#hud) | A game HUD that shows how much usage and context you have left | Desktop and mobile apps |
 
 ## Install
 
@@ -140,6 +141,19 @@ The idea comes from the mods that draw *Hollow Knight*'s hitboxes:
 - **In a terminal** it also covers what only a terminal draws, such as the status line, the logo and permission prompts. One-line parts get their name beside them instead of an outline, to save space.
 - **The pane** lists only the parts that the app you're in can draw.
 
+## hud
+
+Your limits as a game HUD, drawn behind the conversation. It comes with one theme so far, Reliquary: gothic glass orbs in a candlelit chapel.
+
+- **The red orb** is what's left of your 5-hour limit, and it turns a brighter red at 20% or less. **The blue orb** is what's left of the context window, and refills when the conversation is compacted. **The seven flasks** are what's left of your week, and empty from left to right.
+- **It counts down.** The app's own context bar shows what you've used, so the two add up to 100%. A figure Claude Code doesn't have yet shows as `--`.
+- **The liquid moves** (desktop app). It rolls and bubbles slowly, and drains to each new level with a slosh. With Reduce Motion on, the orbs stand still.
+- **It fits around the chat** (desktop app). Open a sidebar and the orbs resize to the room beside the message box, a second or two later. When they get small, the captions go and the numbers stay. While Claude is asking you something, they keep their old place until you answer.
+- `/hud` turns it off and on, and `/hud bg` (or `/hud background`) hides or shows the scenery and leaves the orbs. Both are remembered in new sessions. `/hud themes` lists the themes.
+- **It replaces your theme** while it's on, colors included, and it's always dark. So it and tide-pool can't both show: the last one you turn on wins.
+
+The terminal and editors draw no backdrop, so there it does nothing.
+
 ## Feedback
 
 These are mostly tech demos. Issues are welcome; I'm not taking pull requests.
@@ -162,4 +176,4 @@ They check that the code is untouched, line for line, and that the comments wort
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The Hollow Knight screenshot isn't covered: it belongs to its owners. Another exception is tide-pool's color helper, `make-colors.js` and `make-colors.d.ts` in `plugins/tide-pool/hooks/`, copied unchanged from Claude Code's plugin-authoring skill.
+MIT; see [LICENSE](LICENSE). The Hollow Knight screenshot isn't covered: it belongs to its owners. Another exception is the color helper that tide-pool and hud use, `make-colors.js` and `make-colors.d.ts` in `plugins/tide-pool/hooks/` and `plugins/hud/hooks/`, copied unchanged from Claude Code's plugin-authoring skill.
