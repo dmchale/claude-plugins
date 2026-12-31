@@ -20,6 +20,15 @@ export type Look = {
   weekly: [{ x: number; y: number; size: number }, { x: number; y: number; size: number }]
   /** The top edge of a marker's fill, when empty and when full. */
   marker: [number, number]
+  /** How many markers make a week, where it isn't seven. `defs` has a clip for each, `vial-0` and up. */
+  markers?: number
+  /**
+   * For lettering that isn't a font: a path's `d` for some text, standing on y = 0, its middle or its end
+   * at x = 0. `art` then has the captions and figures in paths where another theme has them as text.
+   */
+  letters?: (text: string, size: number, anchor: 'middle' | 'end') => string
+  /** The outline of the sign that low health puts at the foot of the glass, where it isn't a triangle. */
+  sign?: string
 }
 
 const SIZE = 'width="100%" height="100%"'
@@ -28,6 +37,15 @@ const SIZE = 'width="100%" height="100%"'
 function drop(left: Left): number {
   if (left === null || left <= 0) return 136
   return left >= 100 ? -4 : Math.round(132 * (100 - left)) / 100
+}
+
+/** The art in one color. Its own ids get new names, as the art itself stands elsewhere in the picture. */
+function flat(art: string, color: string): string {
+  const shapes = art.replace(/<(linear|radial)Gradient.*?<\/\1Gradient>/gs, '').replace(/<defs>\s*<\/defs>/g, '')
+  const ids = new Set([...shapes.matchAll(/ id="([^"]+)"/g)].map(found => found[1]))
+  return shapes
+    .replace(/( id="|href="#|url\(#)([^")]+)/g, (all, before: string, id: string) => (ids.has(id) ? `${before}flat-${id}` : all))
+    .replace(/(fill|stroke)="(?!none)[^"]*"/g, `$1="${color}"`)
 }
 
 const text = (left: Left) => (left === null ? '--' : `${Math.round(left)}%`)
@@ -46,21 +64,29 @@ function scenery(look: Look, pane: number, gap: number): string {
 function stencil(look: Look, pane: number, isNamed: boolean, isLow: boolean): string {
   const BLUE = '#0e0d28'
   const RED = '#260d10'
-  const flat = (art: string) => art.replace(/<defs>.*?<\/defs>/gs, '').replace(/(fill|stroke)="(?!none)[^"]*"/g, `$1="${BLUE}"`)
-  const caption = (name: string) =>
-    isNamed ? `<text y="29" font-size="${look.caption.size}" letter-spacing="1.2" fill="${BLUE}" stroke="${BLUE}" stroke-width="2.2" text-anchor="middle" ${look.caption.font}>${name}</text>` : ''
+  const { letters, sign = 'M-11 65L0 47L11 65Z' } = look
+  const caption = (name: string) => {
+    if (!isNamed) return ''
+    if (letters) return `<path transform="translate(0 29)" d="${letters(name, look.caption.size, 'middle')}" fill="${BLUE}" stroke="${BLUE}" stroke-width="4" stroke-linejoin="miter"/>`
+    return `<text y="29" font-size="${look.caption.size}" letter-spacing="1.2" fill="${BLUE}" stroke="${BLUE}" stroke-width="2.2" text-anchor="middle" ${look.caption.font}>${name}</text>`
+  }
   const cell = (index: number, art: string) =>
     `<g transform="translate(${(index - 1) * 140} 0)"><g clip-path="url(#stencil-clip)">${art}</g></g>`
   const over = [
-    flat(look.over.left) + caption('5 HOUR') + (isLow ? `<path d="M-11 65L0 47L11 65Z" fill="${BLUE}" stroke="${BLUE}" stroke-width="2"/>` : ''),
-    `${flat(look.over.right)}${caption('CONTEXT')}`,
+    flat(look.over.left, BLUE) + caption('5 HOUR') + (isLow ? `<path d="${sign}" fill="${BLUE}" stroke="${BLUE}" stroke-width="2"/>` : ''),
+    `${flat(look.over.right, BLUE)}${caption('CONTEXT')}`,
     `<path d="M-53 -27Q-32 -69 14 -57Q-3 -56 -13 -44Q-38 -43 -53 -27" fill="${BLUE}"/><path d="M-38 43Q0 75 39 42M31 -49Q47 -40 52 -24" fill="none" stroke="${RED}" stroke-width="1.7"/>`,
   ]
-  const glyphs = [...'0123456789%-'].map((glyph, index) => `<text x="${(index - 5.5) * 36}">${glyph}</text>`).join('')
+  const glyphs = [...'0123456789%-']
+    .map((glyph, index) => {
+      const x = (index - 5.5) * 36
+      return letters ? `<path transform="translate(${x} 0)" d="${letters(glyph, look.figures.size, 'middle')}"/>` : `<text x="${x}">${glyph}</text>`
+    })
+    .join('')
   // The shader tells the shapes by their red and blue, so those are these on every theme's ground. The clip
   // reaches past the glass, or its edge would show through whatever lies over it.
   const ground = `<clipPath id="stencil-clip"><circle r="70"/></clipPath><rect id="stencil-ground" x="-340" y="-356" width="680" height="300" fill="#0e${look.ground.slice(3, 5)}10"/>`
-  return `<svg id="stencils" x="${pane / 2}" y="100%" overflow="visible">${ground}<g transform="translate(0 -242) scale(1.6)">${over.map((art, index) => cell(index, art)).join('')}</g><g transform="translate(0 -76) scale(1.5)" ${look.figures.font} font-size="${look.figures.size}" text-anchor="middle" paint-order="stroke" stroke="${RED}" stroke-width="2.2" fill="#260d28">${glyphs}</g></svg>`
+  return `<svg id="stencils" x="${pane / 2}" y="100%" overflow="visible">${ground}<g transform="translate(0 -242) scale(1.6)">${over.map((art, index) => cell(index, art)).join('')}</g><g transform="translate(0 -76) scale(1.5)" ${look.figures.font} font-size="${look.figures.size}" text-anchor="middle" paint-order="stroke" stroke="${RED}" ${letters ? 'stroke-width="4" stroke-linejoin="miter"' : 'stroke-width="2.2"'} fill="#260d28">${glyphs}</g></svg>`
 }
 
 /** The whole picture. With no `room`, as on a phone, the orbs take the window's corners. */
@@ -74,16 +100,17 @@ export function drawHud(look: Look, { health, mana, weekly }: Gauges, room?: Roo
   // On a small orb, as on any phone, the captions would be too small to read, so the figures stand alone.
   const isNamed = room !== undefined && dock >= 240
   const week = look.weekly[isNamed ? 0 : 1]
+  const write = (words: string, size: number, anchor: 'middle' | 'end' = 'middle') => (look.letters ? look.letters(words, size, anchor) : words)
   const values: Record<string, string | number> = {
     'health-y': drop(health),
-    'health-text': text(health),
+    'health-text': write(text(health), look.figures.size),
     'health-fill': isLow ? look.liquid.low : look.liquid.usual,
     'health-low': isLow ? 1 : 0,
     'mana-y': drop(mana),
-    'mana-text': text(mana),
-    'weekly-text': `${isNamed ? 'WEEKLY ' : ''}${text(weekly)}`,
-    'health-name': isNamed ? '5 HOUR' : '',
-    'mana-name': isNamed ? 'CONTEXT' : '',
+    'mana-text': write(text(mana), look.figures.size),
+    'weekly-text': write(`${isNamed ? 'WEEKLY ' : ''}${text(weekly)}`, week.size, 'end'),
+    'health-name': isNamed ? write('5 HOUR', look.caption.size) : '',
+    'mana-name': isNamed ? write('CONTEXT', look.caption.size) : '',
     'value-y': isNamed ? 9 : 12,
     'weekly-size': week.size,
     'weekly-x': week.x,
@@ -97,9 +124,9 @@ export function drawHud(look: Look, { health, mana, weekly }: Gauges, room?: Roo
     'bar-y': room ? 22 : 0,
   }
   // They empty from the left, toward the figure.
-  const [empty, brim] = look.marker
-  for (let vial = 0; vial < 7; vial++) {
-    const full = Math.min(1, Math.max(0, (7 * (weekly ?? 0)) / 100 - (6 - vial)))
+  const { marker: [empty, brim], markers = 7 } = look
+  for (let vial = 0; vial < markers; vial++) {
+    const full = Math.min(1, Math.max(0, (markers * (weekly ?? 0)) / 100 - (markers - 1 - vial)))
     values[`vial-${vial}`] = Math.round((empty - (empty - brim) * full) * 100) / 100
   }
   const stencils = room ? stencil(look, pane, isNamed, isLow) : ''

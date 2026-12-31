@@ -2,8 +2,12 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionUsage, ThemeColors } from 'claude-code'
 
 import type { Gauges, Left, Picture, Room, Size } from '../types'
+import { blackChrome, blackChromeColors } from './themes/black-chrome'
+import { clearOrbit, clearOrbitColors } from './themes/clear-orbit'
 import { neonCoast, neonCoastColors } from './themes/neon-coast'
+import { paleDeep, paleDeepColors } from './themes/pale-deep'
 import { reliquary, reliquaryColors } from './themes/reliquary'
+import { savePoint, savePointColors } from './themes/save-point'
 
 // A game HUD on the backdrop. The desktop and mobile apps draw one; the terminal and editors don't.
 
@@ -16,6 +20,10 @@ type Theme = { label: string; look: number; ground: string; colors: ThemeColors;
 const THEMES: Record<string, Theme> = {
   'reliquary': { label: 'Reliquary', look: 0, ground: '#0e0d10', colors: reliquaryColors, draw: reliquary },
   'neon-coast': { label: 'Neon Coast', look: 1, ground: '#0f0b14', colors: neonCoastColors, draw: neonCoast },
+  'pale-deep': { label: 'Pale Deep', look: 2, ground: '#0a0d13', colors: paleDeepColors, draw: paleDeep },
+  'clear-orbit': { label: 'Clear Orbit', look: 3, ground: '#0a0d12', colors: clearOrbitColors, draw: clearOrbit },
+  'black-chrome': { label: 'Black Chrome', look: 4, ground: '#0b0b0d', colors: blackChromeColors, draw: blackChrome },
+  'save-point': { label: 'Save Point', look: 5, ground: '#0d0b16', colors: savePointColors, draw: savePoint },
 }
 const FIRST = 'reliquary'
 const themeOf = (name: string): Theme => THEMES[name] ?? (THEMES[FIRST] as Theme)

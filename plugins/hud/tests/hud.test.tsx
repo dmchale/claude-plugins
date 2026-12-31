@@ -367,6 +367,52 @@ test('/hud neon-coast switches the picture, its colors and the shader', async ($
   expect([health, mana, width]).toEqual([before.health, before.mana, before.width])
 })
 
+for (const [name, label, look, low] of [
+  ['pale-deep', 'Pale Deep', 2, 'ember'],
+  ['clear-orbit', 'Clear Orbit', 3, 'overheat'],
+  ['black-chrome', 'Black Chrome', 4, 'redline'],
+  ['save-point', 'Save Point', 5, 'fever'],
+] as const) {
+  test(`/hud ${name} draws the whole theme`, async ($, on) => {
+    engine(on, usage(85, 42, 50))
+    await start($)
+    const before = await drawn($)
+    await $.command.run({ command: 'hud', args: name, ...TYPED })
+    const { source, look: shown, health, mana, width } = await drawn($)
+    expect(shown).toBe(look)
+    expect(lastSet?.colors?.label).toBe(label)
+    expect(source).toContain(`fill="url(#${low})"`)
+    expect(source).toContain('id="low-health" opacity="1"')
+    expect(source).toContain('id="vial-6"')
+    expect(source).not.toMatch(/\{|undefined|NaN/)
+    expect(source.length).toBeLessThan(131_072)
+    expect([health, mana, width]).toEqual([before.health, before.mana, before.width])
+    // Every part that is pointed at is there, and only once, but for the scenery, which stands on both sides.
+    const ids = [...source.matchAll(/ id="([^"]+)"/g)].map(found => found[1] ?? '')
+    const others = ids.filter(id => !id.startsWith('scenery-'))
+    expect(others.length).toBe(new Set(others).size)
+    for (const [, id] of source.matchAll(/(?:url\(|href=")#([^")]+)/g)) expect(ids).toContain(id)
+  })
+}
+
+test('Neon Coast has five stars to the week', async ($, on) => {
+  engine(on, usage(28, 42, 50), { theme: 'neon-coast' })
+  await start($)
+  const { source } = await drawn($)
+  const tops = [...source.matchAll(/id="vial-\d"[^>]* y="([-\d.]+)"/g)].map(found => Number(found[1]))
+  // Half a week is two and a half stars; 10 is empty, -11.5 is full.
+  expect(tops).toEqual([10, 10, -0.75, -11.5, -11.5])
+})
+
+test('Save Point writes in pixels, not in a font', async ($, on) => {
+  engine(on, usage(28, 42, 36), { theme: 'save-point' })
+  await start($)
+  const { source } = await drawn($)
+  expect(source).not.toContain('<text')
+  expect(source).toMatch(/id="health-value"[^>]* d="M/)
+  expect(source).toMatch(/id="weekly-value"[^>]* d="M/)
+})
+
 test('the theme picked last is up in a new session', async ($, on) => {
   engine(on, NOTHING, { theme: 'neon-coast' })
   await start($)
